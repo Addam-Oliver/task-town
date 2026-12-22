@@ -22,8 +22,14 @@ Deno.serve(async (request) => {
   const url = Deno.env.get('LEVEL_BUILDER_URL')?.trim() ?? '';
   const secret = Deno.env.get('LEVEL_BUILDER_TOKEN')?.trim() ?? '';
   // The token is only ever sent to Anthropic.
-  if (!secret || !/^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/[\w-]+\/fire$/.test(url)) {
-    return reply({ state: 'not_connected' });
+  const urlIsRight = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/[\w-]+\/fire$/.test(url);
+  if (!urlIsRight || !secret) {
+    // Says what is missing, never the values themselves.
+    return reply({
+      state: 'not_connected',
+      url: urlIsRight ? 'ok' : url ? 'not a Fire URL' : 'missing',
+      token: secret ? 'ok' : 'missing',
+    });
   }
 
   const { retry } = await request.json().catch(() => ({}));
