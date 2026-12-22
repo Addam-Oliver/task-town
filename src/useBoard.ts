@@ -13,9 +13,10 @@ export type Notice = { text: string; action?: { label: string; run: () => void }
  * All tasks and categories. Changes show on screen at once and are saved in the background.
  * A change that fails to save is kept in `unsaved` and sent again, so nothing you type is lost
  * while the page is open.
- * `onScore` runs after a saved change that can earn or take back XP.
+ * `onScore` runs after a saved change that can earn or take back XP, `onScoreElsewhere` after such
+ * a change on another screen.
  */
-export function useBoard(onScore: () => void) {
+export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -28,6 +29,19 @@ export function useBoard(onScore: () => void) {
   const queue = useRef(new Map<string, Promise<void>>());
   const inFlight = useRef(0);
   const edits = useRef(0);
+  const held = useRef(false);
+  const loading = useRef(false);
+  /** Parts that changed on another screen and still have to be fetched. */
+  const due = useRef({ board: false, score: false });
+  const timer = useRef<number>(undefined);
+  const fetchDue = useRef(() => {});
+
+  /** Fetches what is due after a short pause. Does nothing while you drag or while something is
+   *  being saved: `track` and `hold` call it again when that is over. */
+  const catchUp = useCallback((delay = 150) => {
+    clearTimeout(timer.current);
+    if (due.current.board || due.current.score) timer.current = window.setTimeout(() => fetchDue.current(), delay);
+  }, []);
 
   const show = useCallback((next: Task[]) => {
     latest.current = next;
@@ -37,7 +51,8 @@ export function useBoard(onScore: () => void) {
   const track = useCallback((n: number) => {
     inFlight.current += n;
     setSaving(inFlight.current);
-  }, []);
+    if (!inFlight.current) catchUp();
+  }, [catchUp]);
 
   const flush = useCallback((id: string) => {
     const send = async () => {
@@ -74,23 +89,53 @@ export function useBoard(onScore: () => void) {
 
   const load = useCallback(async () => {
     if (unsaved.current.size) await flushAll();
-    if (unsaved.current.size || inFlight.current) return;
+    due.current.board = true;
+    if (unsaved.current.size || inFlight.current || held.current || loading.current) return;
+    due.current.board = false;
+    loading.current = true;
     const startedAt = edits.current;
     const [t, c] = await Promise.all([
       supabase.from('tasks').select(TASK_FIELDS).limit(5000),
       supabase.from('categories').select('id,name,color').order('created_at'),
     ]);
+    loading.current = false;
     if (t.error || c.error) {
       setState((s) => (s === 'ready' ? s : 'failed'));
+      due.current.board = true;
+      catchUp(10_000);
       return;
     }
     // Something changed here while the answer was on its way: keep the newer version on screen.
     if (edits.current === startedAt) {
       show(t.data as unknown as Task[]);
       setCategories(c.data);
+    } else {
+      due.current.board = true;
     }
     setState('ready');
-  }, [flushAll, show]);
+    catchUp();
+  }, [catchUp, flushAll, show]);
+
+  fetchDue.current = () => {
+    if (unsaved.current.size || inFlight.current || held.current) return;
+    if (due.current.score) {
+      due.current.score = false;
+      onScoreElsewhere();
+    }
+    if (due.current.board) void load();
+  };
+
+  /** Another screen changed something. */
+  const changed = useCallback((part: 'board' | 'score') => {
+    due.current[part] = true;
+    catchUp();
+  }, [catchUp]);
+
+  /** Keeps the board still while a card is being dragged. */
+  const hold = useCallback((on: boolean) => {
+    held.current = on;
+    if (!on) catchUp();
+  }, [catchUp]);
 
   useEffect(() => {
     load();
@@ -102,6 +147,7 @@ export function useBoard(onScore: () => void) {
     window.addEventListener('online', refresh);
     window.addEventListener('beforeunload', warn);
     return () => {
+      clearTimeout(timer.current);
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('online', refresh);
       window.removeEventListener('beforeunload', warn);
@@ -174,7 +220,7 @@ export function useBoard(onScore: () => void) {
       return false;
     }
     edits.current++;
-    setCategories((all) => (creating ? [...all, category] : all.map((c) => (c.id === id ? category : c))));
+    setCategories((all) => (creating ? [...all.filter((c) => c.id !== id), category] : all.map((c) => (c.id === id ? category : c))));
     return true;
   }, [track]);
 
@@ -190,7 +236,7 @@ export function useBoard(onScore: () => void) {
 
   return {
     tasks, categories, state, notice, setNotice, saving: saving > 0,
-    load, add, update, preview, move, remove, saveCategory, removeCategory,
+    load, changed, hold, add, update, preview, move, remove, saveCategory, removeCategory,
   };
 }
 

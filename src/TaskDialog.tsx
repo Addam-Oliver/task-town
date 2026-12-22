@@ -8,6 +8,9 @@ type Props = {
   onChange: (patch: Partial<Task>) => void; onDelete: () => void; onClose: () => void;
 };
 
+/** The database may return the parts of a step in another order, so compare only their content. */
+const stepsKey = (steps: Step[]) => JSON.stringify(steps.map((s) => [s.id, s.text, s.done]));
+
 export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Props) {
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes);
@@ -17,9 +20,15 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
   const timer = useRef<number>(undefined);
   const change = useRef(onChange);
   change.current = onChange;
+  /** What the saved task looks like as far as this window knows. */
+  const known = useRef({ title: task.title, notes: task.notes, steps: stepsKey(task.checklist) });
 
   function saveNow() {
     clearTimeout(timer.current);
+    const { title, notes, checklist } = pending.current;
+    if (title !== undefined) known.current.title = title;
+    if (notes !== undefined) known.current.notes = notes;
+    if (checklist) known.current.steps = stepsKey(checklist);
     if (Object.keys(pending.current).length) change.current(pending.current);
     pending.current = {};
   }
@@ -33,6 +42,24 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
     window.addEventListener('pagehide', saveNow);
     return () => { window.removeEventListener('pagehide', saveNow); saveNow(); };
   }, []);
+
+  // The task was changed on another screen: show it here too, except in a field you are typing in.
+  useEffect(() => {
+    const typing = pending.current;
+    if (!('title' in typing) && task.title !== known.current.title) {
+      known.current.title = task.title;
+      setTitle(task.title);
+    }
+    if (!('notes' in typing) && task.notes !== known.current.notes) {
+      known.current.notes = task.notes;
+      setNotes(task.notes);
+    }
+    const key = stepsKey(task.checklist);
+    if (!('checklist' in typing) && key !== known.current.steps) {
+      known.current.steps = key;
+      setSteps(task.checklist);
+    }
+  }, [task.title, task.notes, task.checklist]);
 
   function changeSteps(next: Step[], now = true) {
     setSteps(next);

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, closestCorners, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragOverEvent, type DragStartEvent,
@@ -11,6 +11,7 @@ import type { User } from '@supabase/supabase-js';
 import { continueWithGoogle, onWeb, supabase } from './supabase';
 import { useBoard, type BoardData } from './useBoard';
 import { useProgress } from './useProgress';
+import { useSync } from './useSync';
 import { celebrateTask, play, setSound, soundIsOn } from './celebrate';
 import { XP } from './progress';
 import { Stats } from './Motivation';
@@ -25,7 +26,8 @@ import type { Category, Task } from './types';
 
 export function Board({ user }: { user: User }) {
   const score = useProgress(user.id);
-  const board = useBoard(score.refresh);
+  const board = useBoard(score.refresh, score.refreshQuietly);
+  useSync(user.id, board.changed);
   const levels = useLevels(score);
   const look = safeMode ? undefined : LEVELS.get(score.progress?.active ?? 1);
   const [sound, changeSound] = useState(soundIsOn);
@@ -47,8 +49,16 @@ export function Board({ user }: { user: User }) {
     [tasks, activeFilter],
   );
   const open = tasks.find((t) => t.id === openId);
+  const { setNotice } = board;
+  const goneElsewhere = openId !== null && !open;
+  useEffect(() => {
+    if (!goneElsewhere) return;
+    setOpenId(null);
+    setNotice({ text: 'This task was deleted on another screen.' });
+  }, [goneElsewhere, setNotice]);
 
   function onDragStart({ active }: DragStartEvent) {
+    board.hold(true);
     before.current = tasks;
     setDragging(tasks.find((t) => t.id === active.id) ?? null);
   }
@@ -87,6 +97,7 @@ export function Board({ user }: { user: User }) {
     const next = place(event);
     const original = before.current.find((t) => t.id === event.active.id);
     setDragging(null);
+    board.hold(false);
     if (!next || !original) return board.preview(before.current);
     if (next.status !== original.status || next.position !== original.position) {
       board.update(next.id, { status: next.status, position: next.position });
@@ -168,7 +179,7 @@ export function Board({ user }: { user: User }) {
 
       <DndContext sensors={sensors} collisionDetection={closestCorners}
         onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}
-        onDragCancel={() => { setDragging(null); board.preview(before.current); }}>
+        onDragCancel={() => { setDragging(null); board.hold(false); board.preview(before.current); }}>
         <main className="board">
           {COLUMNS.map((column) => (
             <Column key={column.id} {...column} tasks={inColumn(visible, column.id)} categories={categories}

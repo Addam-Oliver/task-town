@@ -14,7 +14,7 @@ export function useProgress(userId: string) {
   const skipKey = `goal-skipped-${userId}`;
 
   /** Requests run one after another, so an older answer never replaces a newer one. */
-  const ask = useCallback((name: string, args: object): Promise<Progress | null> => {
+  const ask = useCallback((name: string, args: object, quiet = false): Promise<Progress | null> => {
     const run = queue.current.then(async () => {
       const { data, error } = await supabase.rpc(name, args);
       if (error || !data) return null;
@@ -22,7 +22,7 @@ export function useProgress(userId: string) {
       const found = latest.current && toCelebrate(latest.current, next);
       latest.current = next;
       setProgress(next);
-      if (found) setParty(found);
+      if (found && !quiet) setParty(found);
       return next;
     });
     queue.current = run.catch(() => null);
@@ -30,6 +30,14 @@ export function useProgress(userId: string) {
   }, []);
 
   const refresh = useCallback(() => ask('open_day', { device_time_zone: deviceTimeZone }), [ask]);
+
+  /** The score changed on another screen. The celebration already happened there. */
+  const refreshQuietly = useCallback(async () => {
+    const goalBefore = latest.current?.goal ?? null;
+    const p = await ask('open_day', { device_time_zone: deviceTimeZone }, true);
+    // Today's goal was just chosen there, so do not keep asking for it here.
+    if (p && goalBefore === null && p.goal !== null && !news(p)) setGreeting(false);
+  }, [ask]);
 
   /** On the first visit of a day, ask for the goal and tell what happened in the meantime. */
   const greet = useCallback(async () => {
@@ -73,7 +81,7 @@ export function useProgress(userId: string) {
   const useLevel = useCallback(async (wanted: number) => (await ask('use_level', { wanted })) !== null, [ask]);
 
   return {
-    progress, party, greeting, refresh, setGoal, setTimeZone, useLevel,
+    progress, party, greeting, refresh, refreshQuietly, setGoal, setTimeZone, useLevel,
     openGoal: useCallback(() => setGreeting(true), []), closeGreeting,
     endParty: useCallback(() => setParty(null), []),
   };

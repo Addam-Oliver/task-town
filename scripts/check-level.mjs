@@ -149,6 +149,16 @@ async function visit(label, level, width, height) {
     strangers.push(url);
     return route.abort();
   });
+  // Instant syncing: accept the connection and stay quiet.
+  await context.routeWebSocket((url) => url.href.startsWith(supabase.replace('https', 'wss')), (ws) => {
+    ws.onMessage((text) => {
+      const m = JSON.parse(String(text));
+      const reply = { status: 'ok', response: {} };
+      ws.send(JSON.stringify(Array.isArray(m)
+        ? [m[0], m[1], m[2], 'phx_reply', reply]
+        : { topic: m.topic, event: 'phx_reply', ref: m.ref, join_ref: m.join_ref, payload: reply }));
+    });
+  });
   const key = `sb-${new URL(supabase).hostname.split('.')[0]}-auth-token`;
   await context.addInitScript(([k, s]) => localStorage.setItem(k, s), [key, JSON.stringify(session)]);
   const p = await context.newPage();

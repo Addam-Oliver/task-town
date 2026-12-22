@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog } from './Dialog';
 import type { BoardData } from './useBoard';
 import type { Category } from './types';
@@ -51,9 +51,15 @@ function Row({ category, board }: { category: Category; board: BoardData }) {
   const timer = useRef<number>(undefined);
   const count = board.tasks.filter((t) => t.category_id === category.id).length;
 
+  const atFocus = useRef<string | null>(null);
+  // Renamed on another screen: show it here too, unless you are typing in it.
+  useEffect(() => { if (atFocus.current === null) setName(category.name); }, [category.name]);
+
   async function rename() {
     const next = name.trim();
-    if (!next) return setName(category.name);
+    const untouched = name === atFocus.current;
+    atFocus.current = null;
+    if (!next || untouched) return setName(category.name);
     if (next !== category.name && !(await board.saveCategory({ ...category, name: next }, false))) setName(category.name);
   }
 
@@ -63,6 +69,7 @@ function Row({ category, board }: { category: Category; board: BoardData }) {
         onChange={(e) => { clearTimeout(timer.current); const color = e.target.value;
           timer.current = window.setTimeout(() => board.saveCategory({ ...category, color }, false), 300); }} />
       <input dir="auto" maxLength={40} value={name} aria-label="Category name"
+        onFocus={() => { atFocus.current = name; }}
         onChange={(e) => setName(e.target.value)} onBlur={rename}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
       {confirming ? (
