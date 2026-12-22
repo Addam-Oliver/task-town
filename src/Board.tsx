@@ -6,7 +6,9 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { COLUMNS, type Status } from './columns';
-import { between, inColumn } from './logic';
+import { between, dateOf, inColumn, longDay } from './logic';
+import { nextDue } from './repeat';
+import { TodayChip, TodayDialog } from './Today';
 import type { User } from '@supabase/supabase-js';
 import { continueWithGoogle, onWeb, supabase } from './supabase';
 import { useBoard, type BoardData } from './useBoard';
@@ -54,7 +56,7 @@ function useEveryMinute() {
 
 export function Board({ user }: { user: User }) {
   const score = useProgress(user.id);
-  const board = useBoard(score.refresh, score.refreshQuietly);
+  const board = useBoard(score.refreshAfterMine, score.refreshQuietly);
   useSync(user.id, board.changed);
   const levels = useLevels(score);
   const look = safeMode ? undefined : LEVELS.get(score.progress?.active ?? 1);
@@ -64,6 +66,7 @@ export function Board({ user }: { user: User }) {
   const [filter, setFilter] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
+  const [todayOpen, setTodayOpen] = useState(false);
   const [dragging, setDragging] = useState<Task | null>(null);
   const before = useRef<Task[]>([]);
 
@@ -152,6 +155,12 @@ export function Board({ user }: { user: User }) {
     celebrateTask(task.id, XP[task.size]);
     setAdded((n) => n + 1);
     try { look?.onFinish?.(task); } catch (e) { console.error(e); }
+    if (task.repeats && task.due_date) {
+      const next = longDay(nextDue(task.repeats, task.due_date, progress?.today ?? dateOf(new Date())));
+      const notice = { text: `The next "${task.title}" is due ${next}` };
+      setNotice(notice);
+      setTimeout(() => setNotice((now) => (now === notice ? null : now)), 7000);
+    }
   }
 
   function move(task: Task, status: Status) {
@@ -193,7 +202,8 @@ export function Board({ user }: { user: User }) {
           <h1>Task Town</h1>
           <Stats data={score} levels={levels} />
         </div>
-        <nav className="filters" aria-label="Filter by category">
+        <nav className="filters" aria-label="Today and categories">
+          <TodayChip tasks={tasks} onOpen={() => setTodayOpen(true)} />
           {categories.length > 0 && (
             <button className="chip" aria-pressed={!activeFilter} onClick={() => setFilter(null)}>All</button>
           )}
@@ -250,9 +260,12 @@ export function Board({ user }: { user: User }) {
           onEdit={() => { setVisitId(null); setOpenId(visited.id); }} onClose={() => setVisitId(null)} />
       )}
       {open && (
-        <TaskDialog key={open.id} task={open} categories={categories} onClose={() => setOpenId(null)}
+        <TaskDialog key={open.id} task={open} categories={categories} weekStart={progress?.week_start ?? 0} onClose={() => setOpenId(null)}
           onChange={(patch) => board.update(open.id, patch)}
           onDelete={() => { setOpenId(null); board.remove(open); }} />
+      )}
+      {todayOpen && !open && (
+        <TodayDialog tasks={tasks} categories={categories} onOpen={setOpenId} onMove={move} onClose={() => setTodayOpen(false)} />
       )}
       {managing && <Categories board={board} onClose={() => setManaging(false)} />}
       {board.notice && (

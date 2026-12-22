@@ -35,7 +35,9 @@ Needs Node.js 22 or newer.
 - The database keeps the score (`0003_motivation.sql`), so the numbers are the same on every device and the browser cannot change them. Days that ended are settled the next time the app opens, so there is no nightly job.
 - Every finished task is a building in the town (`0006_town.sql`, `src/town.ts`, `src/Town.tsx`, `src/Drawings.tsx`). Its row in `rewards` holds the XP, the neighborhood and the date. Tasks finished before this week are hidden from the board and shown only in the town. Nothing is moved or deleted for this.
 - Open screens stay in step (`0005_sync.sql`, `src/useSync.ts`). After a saved change the database sends "something changed", without any task text, to that account's private channel. Each screen then loads the newest data, but never while you drag or while something is being saved.
-- `supabase/tests` checks the scoring, level, syncing and town rules. Run each file only on an empty, throwaway database that has the migrations.
+- Finishing a repeating task makes the database add the next one (`0008_repeat_and_steps.sql`). `src/repeat.ts` has the same date rule, so the app can say when it is due. Change both together: their tests share the same examples.
+- Checklists are saved with `save_steps`, which adds this screen's changes to what is saved, so two screens can change one checklist at the same moment.
+- `supabase/tests` checks the scoring, level, syncing, town, due time and repeat rules. Run each file only on an empty, throwaway database that has the migrations.
 
 ## Levels that build themselves
 

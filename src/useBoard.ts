@@ -3,10 +3,10 @@ import { supabase } from './supabase';
 import { landingPosition } from './logic';
 import type { Status } from './columns';
 import type { Reward } from './town';
-import type { Category, Task } from './types';
+import type { Category, Step, Task } from './types';
 
 const TASK_FIELDS =
-  'id,title,size,due_date,due_time,category_id,notes,checklist,status,position,completed_at,created_at';
+  'id,title,size,due_date,due_time,repeats,previous_id,category_id,notes,checklist,status,position,completed_at,created_at';
 
 /** Supabase returns at most 1000 rows at a time, and finished tasks add up over the years. */
 async function everything<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
@@ -18,6 +18,14 @@ async function everything<T>(page: (from: number, to: number) => PromiseLike<{ d
     if (data.length < 1000) return all;
   }
 }
+
+/** A change to a task. A changed checklist comes with the list it started from, so that steps added
+ *  on another screen in the meantime are kept. */
+export type Patch = Partial<Task> & { stepsBase?: Step[] };
+
+/** Two changes after each other, as one. */
+const join = (first: Patch | undefined, then: Patch | undefined): Patch =>
+  ({ ...first, ...then, ...(first?.stepsBase && { stepsBase: first.stepsBase }) });
 
 export type Notice = { text: string; action?: { label: string; run: () => void } };
 
@@ -37,7 +45,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   const [saving, setSaving] = useState(0);
 
   const latest = useRef<Task[]>([]);
-  const unsaved = useRef(new Map<string, Partial<Task>>());
+  const unsaved = useRef(new Map<string, Patch>());
   const isNew = useRef(new Set<string>());
   const queue = useRef(new Map<string, Promise<void>>());
   const inFlight = useRef(0);
@@ -74,19 +82,36 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
       unsaved.current.delete(id);
       track(1);
       const creating = isNew.current.has(id);
-      const { data, error } = creating
-        ? await supabase.from('tasks').upsert({ id, ...patch }).select('completed_at').maybeSingle()
-        : await supabase.from('tasks').update(patch).eq('id', id).select('completed_at').maybeSingle();
+      const { stepsBase, ...task } = patch;
+      const { checklist, ...rest } = task;
+      const failed: Patch = {};
+      const fresh: Partial<Task> = {}; // what the database made of it
+      if (creating) {
+        const { data, error } = await supabase.from('tasks').upsert({ id, ...task }).select('completed_at').maybeSingle();
+        Object.assign(error ? failed : fresh, error ? patch : data);
+      } else {
+        if (Object.keys(rest).length) {
+          const { data, error } = await supabase.from('tasks').update(rest).eq('id', id).select('completed_at').maybeSingle();
+          Object.assign(error ? failed : fresh, error ? rest : data);
+        }
+        if (checklist) {
+          const { data, error } = await supabase.rpc('save_steps', { task: id, base: stepsBase ?? [], mine: checklist });
+          if (error) Object.assign(failed, { checklist, stepsBase });
+          else if (data) fresh.checklist = data as Step[];
+        }
+      }
+      // Finishing a repeating task, or undoing that, also adds or removes the next one.
+      if (rest.status && latest.current.find((t) => t.id === id)?.repeats) due.current.board = true;
       track(-1);
-      if (error) {
-        unsaved.current.set(id, { ...patch, ...unsaved.current.get(id) });
+      if (!failed.status && !failed.size && (creating ? rest.status === 'completed' : rest.status || rest.size)) onScore();
+      if (Object.keys(failed).length) {
+        unsaved.current.set(id, join(failed, unsaved.current.get(id)));
         setNotice({ text: 'Not saved yet. Check your connection.', action: { label: 'Try again', run: flushAll } });
         return;
       }
       isNew.current.delete(id);
-      if (creating ? patch.status === 'completed' : patch.status || patch.size) onScore();
-      if (data && !unsaved.current.has(id)) {
-        show(latest.current.map((t) => (t.id === id ? { ...t, completed_at: data.completed_at } : t)));
+      if (Object.keys(fresh).length && !unsaved.current.has(id)) {
+        show(latest.current.map((t) => (t.id === id ? { ...t, ...fresh } : t)));
       }
     };
     const next = (queue.current.get(id) ?? Promise.resolve()).then(send);
@@ -169,10 +194,11 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     };
   }, [load]);
 
-  const update = useCallback((id: string, patch: Partial<Task>) => {
+  const update = useCallback((id: string, patch: Patch) => {
     edits.current++;
-    show(latest.current.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-    unsaved.current.set(id, { ...unsaved.current.get(id), ...patch });
+    const { stepsBase: _, ...visible } = patch;
+    show(latest.current.map((t) => (t.id === id ? { ...t, ...visible } : t)));
+    unsaved.current.set(id, join(unsaved.current.get(id), patch));
     void flush(id);
   }, [flush, show]);
 
@@ -192,7 +218,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
 
   const add = useCallback((title: string, categoryId: string | null) => {
     insert({
-      id: crypto.randomUUID(), title, size: 'medium', due_date: null, due_time: null, category_id: categoryId,
+      id: crypto.randomUUID(), title, size: 'medium', due_date: null, due_time: null, repeats: null, previous_id: null, category_id: categoryId,
       notes: '', checklist: [], status: 'not_started',
       position: landingPosition(latest.current, 'not_started'),
       completed_at: null, created_at: new Date().toISOString(),

@@ -55,8 +55,7 @@ export function describeDue(date: string, time: string | null, now = new Date())
 
 /** Says in full what the chosen date and time mean. */
 export function explainDue(date: string, time: string | null): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const day = new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' });
+  const day = longDay(date);
   if (!time) return `You have all of ${day}, until midnight at the end of the day.`;
   if (time === '00:00') return `Due at 12:00 AM, the very start of ${day}. For the end of the day, remove the time.`;
   return `Due ${day} at ${clockTime(time)}.`;
@@ -67,6 +66,27 @@ const twoDigits = (n: number) => String(n).padStart(2, '0');
 /** The day for a time chosen without a date: today, or tomorrow if that time is already over. */
 export function nextDayFor(time: string, now = new Date()): string {
   const passed = time <= `${twoDigits(now.getHours())}:${twoDigits(now.getMinutes())}`;
-  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (passed ? 1 : 0));
-  return `${day.getFullYear()}-${twoDigits(day.getMonth() + 1)}-${twoDigits(day.getDate())}`;
+  return dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (passed ? 1 : 0)));
+}
+
+/** A day as the clock on this device shows it, such as "2026-12-24". */
+export const dateOf = (day: Date) => `${String(day.getFullYear()).padStart(4, '0')}-${twoDigits(day.getMonth() + 1)}-${twoDigits(day.getDate())}`;
+
+/** "2026-12-24" becomes "Thursday, December 24". */
+export function longDay(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' });
+}
+
+/** Unfinished tasks that are late or due today, the earliest first, and the one that comes after them. */
+export function dueNow(tasks: readonly Task[], now = new Date()) {
+  const key = (t: Task) => `${t.due_date} ${t.due_time ?? '99:99'}`; // without a time, the task has all day
+  const waiting = tasks.filter((t) => t.due_date && t.status !== 'completed')
+    .sort((a, b) => key(a).localeCompare(key(b)) || a.position - b.position);
+  const is = (t: Task) => describeDue(t.due_date!, t.due_time, now).urgency;
+  return {
+    late: waiting.filter((t) => is(t) === 'late'),
+    today: waiting.filter((t) => is(t) === 'today'),
+    next: waiting.find((t) => is(t) === 'soon' || is(t) === 'later'),
+  };
 }

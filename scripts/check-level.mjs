@@ -78,7 +78,7 @@ const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ su
 
 function standIn(active) {
   const task = (i, title, status, size, more = {}) => ({
-    id: `10000000-0000-4000-8000-00000000000${i}`, title, size, due_date: null, due_time: null, category_id: null, notes: '', checklist: [],
+    id: `10000000-0000-4000-8000-00000000000${i}`, title, size, due_date: null, due_time: null, repeats: null, previous_id: null, category_id: null, notes: '', checklist: [],
     status, position: i * 1000, completed_at: status === 'completed' ? new Date().toISOString() : null, created_at: '2026-12-01T00:00:00Z', ...more,
   });
   const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
@@ -91,7 +91,7 @@ function standIn(active) {
     cats, state: null, rewards,
     tasks: [
       ...old.slice(2),
-      task(1, 'Book dentist', 'not_started', 'small', { category_id: 'c2', due_date: day(0) }),
+      task(1, 'Book dentist', 'not_started', 'small', { category_id: 'c2', due_date: day(0), repeats: 'days:135' }),
       task(2, 'לקנות מתנה ליום ההולדת של אמא', 'not_started', 'medium'),
       task(3, 'Write a rather long project summary with an unusually-long-word-in-the-middle-of-the-title for the team', 'in_progress', 'large',
         { category_id: 'c1', due_date: day(-3), notes: 'x', checklist: [{ id: 'a', text: 'Outline', done: true }, { id: 'b', text: 'Draft', done: false }] }),
@@ -115,6 +115,10 @@ async function answer(route, data) {
   if (what === 'rpc/use_level') data.score.active = body.wanted;
   if (what === 'rpc/set_week_start') data.score.week_start = body.day;
   if (what === 'rpc/set_goal') data.score.goal = body.tasks;
+  if (what === 'rpc/save_steps') {
+    data.tasks.find((t) => t.id === body.task).checklist = body.mine;
+    return send(body.mine);
+  }
   if (what.startsWith('rpc/')) {
     data.score.finished = data.tasks.filter((t) => t.status === 'completed').length;
     return send(data.score);
@@ -227,6 +231,28 @@ async function visit(label, level, width, height) {
     await picture('2-edit');
     await d.getByRole('button', { name: 'Done', exact: true }).click();
     await card('Water the plants').locator('.tags').getByText('Large').waitFor();
+  });
+  await step('a due date, a time and a repeat', async () => {
+    await p.getByRole('button', { name: 'Water the plants', exact: true }).click();
+    const d = p.getByRole('dialog');
+    await d.getByLabel('Time (optional)').fill('23:59');
+    await d.getByLabel('Repeat', { exact: true }).selectOption('days');
+    await d.locator('.weekdays button[aria-pressed=false]').first().click();
+    await p.waitForTimeout(250);
+    await picture('2-repeat');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Done', exact: true }).click();
+    await card('Water the plants').locator('.repeats').waitFor();
+  });
+  await step('the Today list opens and closes', async () => {
+    await p.locator('.today-chip').click();
+    const d = p.getByRole('dialog');
+    await d.getByRole('region', { name: 'Late' }).getByText('Write a rather long').waitFor();
+    await d.getByRole('region', { name: 'Due today' }).getByText('Water the plants').waitFor();
+    await p.waitForTimeout(250);
+    await picture('2-today');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Close', exact: true }).click();
   });
   await step('move a task with its menu', async () => { await p.getByLabel('Move "Water the plants" to').selectOption('in_progress'); await inside(NAMES[1], 'Water the plants'); });
   if (!phone) {

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog } from './Dialog';
 import { celebrateBig } from './celebrate';
 import { LevelsDialog, waitingText } from './LevelUp';
@@ -142,6 +142,8 @@ function LevelDialog({ p, data, levels, level }: { p: Progress; data: ProgressDa
 }
 
 function GoalBanner({ p, onEnd }: { p: Progress; onEnd: () => void }) {
+  const banner = useRef<HTMLDivElement>(null);
+  useEffect(() => banner.current?.showPopover?.(), []); // above open dialogs too
   useEffect(() => {
     // Slightly later than the celebration of the task itself.
     const start = setTimeout(() => celebrateBig('goal'), 350);
@@ -149,7 +151,7 @@ function GoalBanner({ p, onEnd }: { p: Progress; onEnd: () => void }) {
     return () => { clearTimeout(start); clearTimeout(end); };
   }, [onEnd]);
   return (
-    <div className="goal-banner" role="status">
+    <div ref={banner} popover="manual" className="goal-banner" role="status">
       <b>Today's goal reached!</b>
       <span>{p.streak}-day streak</span>
     </div>

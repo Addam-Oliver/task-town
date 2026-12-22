@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog } from './Dialog';
-import { explainDue, nextDayFor } from './logic';
+import { dateOf, explainDue, longDay, nextDayFor } from './logic';
+import { everyMonth, everyWeek, EVERY_DAY, hasDay, kindOf, nextDue, toggleDay, WEEKDAYS, weekdayOf, type Kind } from './repeat';
+import type { Patch } from './useBoard';
 import { XP } from './progress';
 import type { Category, Size, Step, Task } from './types';
 
 type Props = {
-  task: Task; categories: Category[];
-  onChange: (patch: Partial<Task>) => void; onDelete: () => void; onClose: () => void;
+  task: Task; categories: Category[]; weekStart: number;
+  onChange: (patch: Patch) => void; onDelete: () => void; onClose: () => void;
 };
 
 /** The database may return the parts of a step in another order, so compare only their content. */
 const stepsKey = (steps: Step[]) => JSON.stringify(steps.map((s) => [s.id, s.text, s.done]));
 
-export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Props) {
+export function TaskDialog({ task, categories, weekStart, onChange, onDelete, onClose }: Props) {
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes);
   const [steps, setSteps] = useState<Step[]>(task.checklist);
@@ -22,15 +24,17 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
   const change = useRef(onChange);
   change.current = onChange;
   /** What the saved task looks like as far as this window knows. */
-  const known = useRef({ title: task.title, notes: task.notes, steps: stepsKey(task.checklist) });
+  const known = useRef({ title: task.title, notes: task.notes, steps: task.checklist });
 
   function saveNow() {
     clearTimeout(timer.current);
     const { title, notes, checklist } = pending.current;
     if (title !== undefined) known.current.title = title;
     if (notes !== undefined) known.current.notes = notes;
-    if (checklist) known.current.steps = stepsKey(checklist);
-    if (Object.keys(pending.current).length) change.current(pending.current);
+    if (Object.keys(pending.current).length) {
+      change.current(checklist ? { ...pending.current, stepsBase: known.current.steps } : pending.current);
+    }
+    if (checklist) known.current.steps = checklist;
     pending.current = {};
   }
   /** Typing is saved after a short pause, and always when the window closes. */
@@ -55,9 +59,8 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
       known.current.notes = task.notes;
       setNotes(task.notes);
     }
-    const key = stepsKey(task.checklist);
-    if (!('checklist' in typing) && key !== known.current.steps) {
-      known.current.steps = key;
+    if (!('checklist' in typing) && stepsKey(task.checklist) !== stepsKey(known.current.steps)) {
+      known.current.steps = task.checklist;
       setSteps(task.checklist);
     }
   }, [task.title, task.notes, task.checklist]);
@@ -72,6 +75,26 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
     if (!newStep.trim()) return;
     changeSteps([...steps, { id: crypto.randomUUID(), text: newStep.trim(), done: false }]);
     setNewStep('');
+  }
+
+  const finished = task.status === 'completed'; // its next one is already on the board
+  const today = dateOf(new Date());
+  const day = task.due_date ?? today;
+  const [choosingDays, setChoosingDays] = useState(false);
+  const repeat: Kind = finished || !task.repeats ? '' : choosingDays ? 'days' : kindOf(task.repeats);
+
+  function changeDay(date: string) {
+    if (!date) return onChange({ due_date: null, due_time: null, repeats: null });
+    onChange({
+      due_date: date,
+      ...(repeat === 'week' && { repeats: everyWeek(date) }),
+      ...(repeat === 'month' && { repeats: everyMonth(date) }),
+    });
+  }
+  function changeRepeat(kind: Kind) {
+    setChoosingDays(kind === 'days');
+    const repeats = kind === '' ? null : kind === 'day' ? EVERY_DAY : kind === 'month' ? everyMonth(day) : everyWeek(day);
+    onChange(repeats ? { repeats, due_date: day } : { repeats });
   }
 
   return (
@@ -95,7 +118,7 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
       <div className="when">
         <label className="field">Due date
           <input type="date" value={task.due_date ?? ''} max="9999-12-31"
-            onChange={(e) => onChange(e.target.value ? { due_date: e.target.value } : { due_date: null, due_time: null })} />
+            onChange={(e) => changeDay(e.target.value)} />
         </label>
         <label className="field">Time (optional)
           <input type="time" value={task.due_time ?? ''}
@@ -104,19 +127,40 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
               onChange(time && !task.due_date ? { due_time: time, due_date: nextDayFor(time) } : { due_time: time });
             }} />
         </label>
-        <label className="field">Category
-          <select value={task.category_id ?? ''} onChange={(e) => onChange({ category_id: e.target.value || null })}>
-            <option value="">None</option>
-            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
+        {!finished && (
+          <label className="field">Repeat
+            <select aria-label="Repeat" value={repeat} onChange={(e) => changeRepeat(e.target.value as Kind)}>
+              <option value="">Never</option>
+              <option value="day">Every day</option>
+              <option value="week">Every {WEEKDAYS[weekdayOf(day)]}</option>
+              <option value="days">Chosen days</option>
+              <option value="month">Every month</option>
+            </select>
+          </label>
+        )}
+        {repeat === 'days' && (
+          <div className="weekdays" role="group" aria-label="Repeat on">
+            {WEEKDAYS.map((_, i) => (i + weekStart) % 7).map((i) => (
+              <button key={i} aria-pressed={hasDay(task.repeats!, i)} aria-label={WEEKDAYS[i]}
+                onClick={() => onChange({ repeats: toggleDay(task.repeats!, i) })}>{WEEKDAYS[i].slice(0, 2)}</button>
+            ))}
+          </div>
+        )}
         {task.due_date && (
           <p className="hint" role="status">
             {explainDue(task.due_date, task.due_time)}
             {task.due_time && <button className="link" onClick={() => onChange({ due_time: null })}>Remove time</button>}
+            {repeat && <><br />When you finish it, the next one is due {longDay(nextDue(task.repeats!, day, today))}.</>}
           </p>
         )}
       </div>
+
+      <label className="field">Category
+        <select value={task.category_id ?? ''} onChange={(e) => onChange({ category_id: e.target.value || null })}>
+          <option value="">None</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
 
       <fieldset>
         <legend>Checklist</legend>

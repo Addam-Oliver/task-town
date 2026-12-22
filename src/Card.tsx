@@ -1,5 +1,6 @@
 import { COLUMNS, type Status } from './columns';
 import { describeDue } from './logic';
+import { repeatLabel } from './repeat';
 import { XP } from './progress';
 import { LevelCardExtra } from './LevelParts';
 import type { Category, Task } from './types';
@@ -8,10 +9,12 @@ const SIZES = { small: 'Small', medium: 'Medium', large: 'Large' };
 
 type Props = {
   task: Task; category?: Category; lifted?: boolean;
+  /** Outside the board, the card says which column it is in. */
+  showColumn?: boolean;
   onOpen?: () => void; onMove?: (status: Status) => void;
 };
 
-export function Card({ task, category, lifted, onOpen, onMove }: Props) {
+export function Card({ task, category, lifted, showColumn, onOpen, onMove }: Props) {
   const due = task.due_date && task.status !== 'completed' ? describeDue(task.due_date, task.due_time) : null;
   const done = task.checklist.filter((s) => s.done).length;
   return (
@@ -27,10 +30,12 @@ export function Card({ task, category, lifted, onOpen, onMove }: Props) {
         </label>
       </div>
       <div className="tags">
+        {showColumn && <span className={`at-${task.status}`}>{COLUMNS.find((c) => c.id === task.status)!.name}</span>}
         <span>{SIZES[task.size]}</span>
         {task.status === 'completed' && <span className="earned">+{XP[task.size]} XP</span>}
         {category && <span className="cat" style={{ background: `${category.color}38` }}><i style={{ background: category.color }} /><b dir="auto">{category.name}</b></span>}
         {due && <span className={`due ${due.urgency}`}>{due.label}</span>}
+        {task.repeats && task.status !== 'completed' && <span className="repeats">{repeatLabel(task.repeats)}</span>}
         {task.checklist.length > 0 && <span>{done}/{task.checklist.length} steps</span>}
         {task.notes.trim() && <span>Notes</span>}
       </div>

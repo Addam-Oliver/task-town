@@ -92,7 +92,8 @@ export function celebrateTask(id: string, xp: number) {
   play('task');
   // Wait until the card is drawn in its new place.
   setTimeout(() => {
-    const box = document.querySelector(`[data-task="${id}"]`)?.getBoundingClientRect();
+    const place = document.querySelector('dialog[open]') ?? document.querySelector(`[data-task="${id}"]`);
+    const box = place?.getBoundingClientRect();
     const x = Math.min(innerWidth - 60, Math.max(60, box ? box.left + box.width / 2 : innerWidth / 2));
     const y = Math.min(innerHeight - 60, Math.max(90, box ? box.top + 20 : innerHeight / 2));
     confetti(x, y, 36);
@@ -101,7 +102,9 @@ export function celebrateTask(id: string, xp: number) {
     bubble.textContent = `+${xp} XP`;
     bubble.style.left = `${x}px`;
     bubble.style.top = `${y}px`;
+    bubble.popover = 'manual';
     document.body.append(bubble);
+    bubble.showPopover?.(); // above open dialogs too
     setTimeout(() => bubble.remove(), 1500);
   }, 60);
 }

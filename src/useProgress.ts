@@ -11,10 +11,13 @@ export function useProgress(userId: string) {
   const [greeting, setGreeting] = useState(false);
   const latest = useRef<Progress | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  /** Something to celebrate that a quiet refresh saw first. If you did it on this screen, the refresh
+   *  after your own change follows within moments and celebrates it after all. */
+  const seenQuietly = useRef<{ party: Party; at: number } | null>(null);
   const skipKey = `goal-skipped-${userId}`;
 
   /** Requests run one after another, so an older answer never replaces a newer one. */
-  const ask = useCallback((name: string, args: object, quiet = false): Promise<Progress | null> => {
+  const ask = useCallback((name: string, args: object, why?: 'elsewhere' | 'mine'): Promise<Progress | null> => {
     const run = queue.current.then(async () => {
       const { data, error } = await supabase.rpc(name, args);
       if (error || !data) return null;
@@ -22,7 +25,14 @@ export function useProgress(userId: string) {
       const found = latest.current && toCelebrate(latest.current, next);
       latest.current = next;
       setProgress(next);
-      if (found && !quiet) setParty(found);
+      if (why === 'elsewhere') {
+        if (found) seenQuietly.current = { party: found, at: Date.now() };
+        return next;
+      }
+      const missed = why === 'mine' && seenQuietly.current;
+      const party = missed && Date.now() - missed.at < 5000 ? { ...missed.party, ...found } : found;
+      if (why === 'mine') seenQuietly.current = null;
+      if (party) setParty(party);
       return next;
     });
     queue.current = run.catch(() => null);
@@ -31,10 +41,13 @@ export function useProgress(userId: string) {
 
   const refresh = useCallback(() => ask('open_day', { device_time_zone: deviceTimeZone }), [ask]);
 
+  /** You finished a task, or took one back, on this screen. */
+  const refreshAfterMine = useCallback(() => ask('open_day', { device_time_zone: deviceTimeZone }, 'mine'), [ask]);
+
   /** The score changed on another screen. The celebration already happened there. */
   const refreshQuietly = useCallback(async () => {
     const goalBefore = latest.current?.goal ?? null;
-    const p = await ask('open_day', { device_time_zone: deviceTimeZone }, true);
+    const p = await ask('open_day', { device_time_zone: deviceTimeZone }, 'elsewhere');
     // Today's goal was just chosen there, so do not keep asking for it here.
     if (p && goalBefore === null && p.goal !== null && !news(p)) setGreeting(false);
   }, [ask]);
@@ -83,7 +96,7 @@ export function useProgress(userId: string) {
   const useLevel = useCallback(async (wanted: number) => (await ask('use_level', { wanted })) !== null, [ask]);
 
   return {
-    progress, party, greeting, refresh, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,
+    progress, party, greeting, refresh, refreshAfterMine, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,
     openGoal: useCallback(() => setGreeting(true), []), closeGreeting,
     endParty: useCallback(() => setParty(null), []),
   };

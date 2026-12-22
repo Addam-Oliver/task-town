@@ -10,6 +10,10 @@ export type Task = {
   due_date: string | null;
   /** Optional, as HH:MM. Without it, the task is due by the end of the day. */
   due_time: string | null;
+  /** When it comes back after it is finished. See `repeat.ts`. */
+  repeats: string | null;
+  /** The finished task that this one follows. */
+  previous_id: string | null;
   category_id: string | null;
   notes: string;
   checklist: Step[];

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { between, clockTime, describeDue, explainDue, inColumn, landingPosition, nextDayFor } from '../src/logic';
+import { between, clockTime, describeDue, dueNow, explainDue, inColumn, landingPosition, nextDayFor } from '../src/logic';
 import type { Task } from '../src/types';
 
 const task = (id: string, position: number, status: Task['status'] = 'not_started'): Task => ({
-  id, title: id, size: 'medium', due_date: null, due_time: null, category_id: null, notes: '', checklist: [],
+  id, title: id, size: 'medium', due_date: null, due_time: null, repeats: null, previous_id: null, category_id: null, notes: '', checklist: [],
   status, position, completed_at: null, created_at: '2026-01-01',
 });
 
@@ -48,6 +48,16 @@ describe('due dates', () => {
     expect(explainDue('2026-12-24', null)).toBe('You have all of Thursday, December 24, until midnight at the end of the day.');
     expect(explainDue('2026-12-24', '12:00')).toBe('Due Thursday, December 24 at noon.');
     expect(explainDue('2026-12-24', '00:00')).toContain('the very start of Thursday');
+  });
+  test('the Today list has what is late or due today, the earliest first', () => {
+    const due = (id: string, due_date: string | null, due_time: string | null = null, status: Task['status'] = 'in_progress') => ({ ...task(id, 0, status), due_date, due_time });
+    const { late, today, next } = dueNow([
+      due('none', null), due('all day', '2026-12-31'), due('tonight', '2026-12-31', '23:45'), due('passed', '2026-12-31', '09:00'),
+      due('old', '2026-12-20'), due('done', '2026-12-20', null, 'completed'), due('later', '2027-01-05'), due('tomorrow', '2027-01-01'),
+    ], now);
+    expect([late, today].map((list) => list.map((x) => x.id))).toEqual([['old', 'passed'], ['tonight', 'all day']]);
+    expect(next?.id).toBe('tomorrow');
+    expect(dueNow([], now)).toEqual({ late: [], today: [], next: undefined });
   });
   test('a time without a date means the next time the clock shows it', () => {
     expect(nextDayFor('23:45', now)).toBe('2026-12-31');
