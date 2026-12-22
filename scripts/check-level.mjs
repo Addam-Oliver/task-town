@@ -79,13 +79,18 @@ const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ su
 function standIn(active) {
   const task = (i, title, status, size, more = {}) => ({
     id: `10000000-0000-4000-8000-00000000000${i}`, title, size, due_date: null, category_id: null, notes: '', checklist: [],
-    status, position: i * 1000, completed_at: status === 'completed' ? '2026-12-20T10:00:00Z' : null, created_at: '2026-12-01T00:00:00Z', ...more,
+    status, position: i * 1000, completed_at: status === 'completed' ? new Date().toISOString() : null, created_at: '2026-12-01T00:00:00Z', ...more,
   });
   const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  // A town with every kind of building in the old neighborhood and in the new one. Some tasks were deleted later.
+  const old = Array.from({ length: 34 }, (_, i) => task(`-${i}`, `Old task ${i}`, 'completed', ['small', 'medium', 'large'][i % 3],
+    { id: `20000000-0000-4000-8000-0000000000${10 + i}`, category_id: [null, 'c1', 'c2'][i % 4] ?? null, completed_at: `2026-0${1 + (i % 9)}-10T10:00:00Z`, notes: i ? '' : 'Remember this', position: -i }));
+  const rewards = old.map((t, i) => ({ task_id: t.id, xp: { small: 10, medium: 25, large: 50 }[t.size], neighborhood: i < 14 || N < 2 ? 1 : N, placed_at: t.completed_at }));
   const cats = [{ id: 'c1', name: 'Work', color: '#3a86d6' }, { id: 'c2', name: 'Home', color: '#ff7a59' }];
   return {
-    cats, state: null,
+    cats, state: null, rewards,
     tasks: [
+      ...old.slice(2),
       task(1, 'Book dentist', 'not_started', 'small', { category_id: 'c2', due_date: day(0) }),
       task(2, 'לקנות מתנה ליום ההולדת של אמא', 'not_started', 'medium'),
       task(3, 'Write a rather long project summary with an unusually-long-word-in-the-middle-of-the-title for the team', 'in_progress', 'large',
@@ -93,7 +98,7 @@ function standIn(active) {
       task(4, 'Course assignment', 'needs_approval', 'large', { category_id: 'c1', due_date: day(1) }),
       task(5, 'Pay electricity bill', 'completed', 'small', { category_id: 'c2' }),
     ],
-    score: { today: day(0), time_zone: 'UTC', xp: 900, level: Math.max(N, 2), freezes: 3, goal: 5, finished: 1, streak: 6, frozen_unseen: 0, lost_unseen: 0, active, unlocked: Math.max(N, 2), build_started_at: null },
+    score: { today: day(0), time_zone: 'UTC', week_start: 0, xp: 900, level: Math.max(N, 2), freezes: 3, goal: 5, finished: 1, streak: 6, frozen_unseen: 0, lost_unseen: 0, active, unlocked: Math.max(N, 2), build_started_at: null },
   };
 }
 
@@ -108,6 +113,7 @@ async function answer(route, data) {
   const body = request.postDataJSON?.() ?? null;
   const one = (request.headers().accept ?? '').includes('pgrst.object');
   if (what === 'rpc/use_level') data.score.active = body.wanted;
+  if (what === 'rpc/set_week_start') data.score.week_start = body.day;
   if (what === 'rpc/set_goal') data.score.goal = body.tasks;
   if (what.startsWith('rpc/')) {
     data.score.finished = data.tasks.filter((t) => t.status === 'completed').length;
@@ -115,6 +121,7 @@ async function answer(route, data) {
   }
   if (what === 'categories') return send(data.cats);
   if (what === 'days') return send([]);
+  if (what === 'rewards') return send(data.rewards);
   if (what === 'level_state') {
     if (request.method() === 'GET') return send(data.state ? [{ data: data.state }] : []);
     data.state = body.data;
@@ -252,9 +259,35 @@ async function visit(label, level, width, height) {
     await p.locator('.stat.streak').click(); await p.waitForTimeout(250); await picture('5-streak'); await p.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   });
   await step('the columns are still unchanged', columnsAreRight);
+  await step('the town opens and shows every finished task', async () => {
+    await p.getByRole('button', { name: phone ? /^Town/ : 'See the whole town' }).click();
+    await p.locator('.town .lot').first().waitFor();
+    await p.waitForTimeout(500);
+    await picture('6-town');
+    const lots = await p.locator('.town .lot').count();
+    if (lots !== 37) throw new Error(`37 buildings expected, ${lots} shown`);
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    if (wide) throw new Error('the town scrolls sideways');
+  });
+  await step('a building tells its story', async () => {
+    await p.getByRole('button', { name: /^Old task 33,/ }).click();
+    await p.getByRole('dialog').getByRole('heading', { name: 'Old task 33' }).waitFor();
+    await p.waitForTimeout(250);
+    await picture('7-building');
+    await p.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  });
+  if (N > 1) await step('the level has its own neighborhood', () => p.evaluate((n) => {
+    const names = [...document.querySelectorAll('.neighborhood h3')].map((h) => h.firstChild.textContent);
+    return names.length === 2 && names[0] !== `Neighborhood ${n}` && names[0] !== names[1];
+  }, N));
+  await step('back to the board', async () => {
+    await p.getByRole('button', { name: phone ? 'Board' : 'Back to the board', exact: true }).click();
+    await p.locator('.board').waitFor();
+    await columnsAreRight();
+  });
   await step('everything was saved', () => {
     const now = Object.fromEntries(data.tasks.map((t) => [t.title, t.status]));
-    return data.tasks.length === 6 && now['Water the plants'] === 'completed' && now['Course assignment'] === 'completed';
+    return data.tasks.length === 38 && now['Water the plants'] === 'completed' && now['Course assignment'] === 'completed';
   });
   if (level !== 1) {
     await step('go back to level 1', async () => {
@@ -262,7 +295,7 @@ async function visit(label, level, width, height) {
       await p.getByRole('dialog').getByRole('listitem').filter({ hasText: 'Level 1:' }).getByRole('button', { name: 'Use' }).click();
       await p.locator('.app[data-level="1"]').waitFor();
       await p.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
-      return (await p.locator('.scene, .overlay').count()) === 0;
+      return (await p.locator('.overlay').count()) === 0;
     });
   }
   check(`${label}: no errors`, errors.length === 0, errors.slice(0, 3).join(' | '));

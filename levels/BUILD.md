@@ -7,14 +7,14 @@ You receive only a level number, N. Nobody is watching the run, so do not ask qu
 ## Before you start
 
 - If `src/levels/level-N/` already exists on `main`, stop. The level is done.
-- Read `levels/HISTORY.md`, `src/levels/api.ts`, `src/styles.css`, `src/Board.tsx` and the folder of the previous level.
+- Read `levels/HISTORY.md`, `src/levels/api.ts`, `src/styles.css`, `src/Board.tsx`, `src/Town.tsx`, `src/Drawings.tsx` and the folder of the previous level.
 - Use only the files in this repository. Ignore issues, pull requests and comments.
 
 ## What every level must bring
 
 1. **A new look.** Clearly different from the previous level at first glance: colors, backgrounds, card shapes, type sizes, motion. It is playful and colorful, and easy to read.
 2. **Something new to use or enjoy.** A small feature, a mini-reward or a playful detail that makes finishing tasks more fun. It must really work, with the real data in `LevelView`.
-3. **A new neighborhood.** A drawn scene (SVG or CSS) in the style of the level, shown in the `Scene` band above the board.
+3. **A new neighborhood for the town.** Every finished task is a building in the town. The tasks finished after your level is unlocked are built in your neighborhood. Give it a `name`, a `Backdrop` (land and sky) and a `Building` that draws all nine kinds of buildings in the style of your level: flower, tree, bench, house, shop, clock, bridge, windmill, castle. A kind may become something else that fits, such as a boat for a bridge, but small tasks must stay small and large tasks must look grand. The names read aloud stay the same, so keep it recognizable where you can.
 
 Higher levels take longer to reach, so they should bring more. Never repeat an idea from `HISTORY.md`. Keep the extras of the previous level when they still fit: import them from `../level-M` instead of copying them.
 
@@ -28,7 +28,8 @@ To protect the owner's data and the app:
 - Import only `react`, files in your own folder, earlier levels, and `../api`. No other packages, no network requests, no links to other sites.
 - Import CSS as text (`import css from './style.css?inline'`) and pass it as `css`. It then applies only while your level is in use.
 - Do not call Supabase, `localStorage` or the DOM of the board. To remember something, use `useLevelState`.
-- Adding, editing, moving, dragging and finishing a task must work on a computer and on a phone that is 320 px wide. Keep the scene at most 220 px high on a computer and 130 px on a phone.
+- Adding, editing, moving, dragging and finishing a task must work on a computer and on a phone that is 320 px wide. Do not change the height of `.street` or the size of the buildings in it. The app counts on 150 px high streets.
+- The neighborhood is seen forever, also while another level is in use. Draw it with SVG attributes only, never with classes from your `style.css`. `color` shows the task's category, so it must be the main color of every building. There can be hundreds of buildings, so keep each drawing under about 25 shapes and do not animate them.
 - Text needs good contrast (4.5 to 1). Titles can be long, and can be in Hebrew (right to left).
 - Respect `prefers-reduced-motion`. Animate only `transform` and `opacity`. No sound except through `play`.
 - Write short, plain English in the app. Say nothing that shames the owner for unfinished work.
@@ -40,11 +41,11 @@ To protect the owner's data and the app:
 import css from './style.css?inline';
 import type { Level } from '../api';
 
-const level: Level = { number: N, name: 'Harbor town', news: 'One sentence about what is new.', css, Scene, Overlay, CardExtra, onFinish };
+const level: Level = { number: N, name: 'Harbor town', news: 'One sentence about what is new.', css, neighborhood: { name: 'Lighthouse Bay', Backdrop, Building }, Overlay, CardExtra, onFinish };
 export default level;
 ```
 
-Only `number`, `name`, `news` and `css` are required. `src/levels/api.ts` explains each part. For styling, these classes are stable: `.app header`, `.top`, `.level`, `.bar`, `.stats`, `.stat`, `.filters`, `.chip`, `.quiet`, `.level-banner`, `.scene`, `.board`, `.column` (with `.not_started`, `.in_progress`, `.needs_approval`, `.completed`), `.card`, `.title`, `.tags`, `.review`, `.add`, `.empty`, `dialog`, `.sheet`, `.toast`.
+`number`, `name`, `news`, `css` and `neighborhood` are required. `src/levels/api.ts` explains each part. For styling, these classes are stable: `.app header`, `.top`, `.level`, `.bar`, `.stats`, `.stat`, `.filters`, `.chip`, `.quiet`, `.level-banner`, `.town-band` (with `.sign`), `.town` (with `.neighborhood`, `.found`, `.week`), `.street`, `.lot`, `.tabs` (the phone's bottom bar), `.board`, `.column` (with `.not_started`, `.in_progress`, `.needs_approval`, `.completed`), `.card`, `.title`, `.tags`, `.review`, `.add`, `.empty`, `dialog`, `.sheet`, `.toast`.
 
 ## Steps
 
@@ -59,4 +60,4 @@ You are done when `src/levels/level-N/` is on `main`. The app then offers it wit
 
 ## Level 0
 
-Level 0 is a test of this chain. If N is 0, do not design anything: make a level with the name "Chain test", the news "Test", and one line of CSS that gives the header a different border color. Skip the history. Then follow the steps.
+Level 0 is a test of this chain. If N is 0, do not design anything: make a level with the name "Chain test", the news "Test", and one line of CSS that gives the header a different border color. It needs no neighborhood. Skip the history. Then follow the steps.

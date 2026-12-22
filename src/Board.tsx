@@ -10,19 +10,38 @@ import { between, inColumn } from './logic';
 import type { User } from '@supabase/supabase-js';
 import { continueWithGoogle, onWeb, supabase } from './supabase';
 import { useBoard, type BoardData } from './useBoard';
-import { useProgress } from './useProgress';
+import { deviceTimeZone, useProgress } from './useProgress';
 import { useSync } from './useSync';
 import { celebrateTask, play, setSound, soundIsOn } from './celebrate';
-import { XP } from './progress';
+import { dayIn, XP } from './progress';
 import { Stats } from './Motivation';
 import { useLevels } from './useLevels';
 import { LEVELS } from './levels';
 import { LevelBanner } from './LevelUp';
-import { ActiveLevel, LevelOverlay, LevelScene, safeMode } from './LevelParts';
+import { ActiveLevel, LevelLook, LevelOverlay, safeMode } from './LevelParts';
+import { BuildingDialog, Tabs, TownBand, TownPage } from './Town';
+import { buildTown, weekBegan } from './town';
 import { Card } from './Card';
 import { TaskDialog } from './TaskDialog';
 import { Categories } from './Categories';
 import type { Category, Task } from './types';
+
+/** The town is a page of its own, so the back button of a phone returns to the board. */
+function useTownPage() {
+  const [inTown, setInTown] = useState(() => history.state?.town === true);
+  useEffect(() => {
+    const moved = () => setInTown(history.state?.town === true);
+    addEventListener('popstate', moved);
+    return () => removeEventListener('popstate', moved);
+  }, []);
+  const visit = () => {
+    if (!inTown) history.pushState({ town: true }, '');
+    setInTown(true);
+    scrollTo(0, 0);
+  };
+  const leave = () => { if (inTown) history.back(); };
+  return { inTown, visit, leave };
+}
 
 export function Board({ user }: { user: User }) {
   const score = useProgress(user.id);
@@ -44,10 +63,24 @@ export function Board({ user }: { user: User }) {
   );
 
   const activeFilter = categories.some((c) => c.id === filter) ? filter : null;
-  const visible = useMemo(
-    () => (activeFilter ? tasks.filter((t) => t.category_id === activeFilter) : tasks),
-    [tasks, activeFilter],
+  const { progress } = score;
+  const zone = progress?.time_zone ?? deviceTimeZone;
+  const weekStart = weekBegan(progress?.today ?? dayIn(zone), progress?.week_start ?? 0);
+  /** The weekly clear: tasks finished before this week are no longer on the board, only in the town. */
+  const onBoard = useMemo(
+    () => tasks.filter((t) => t.status !== 'completed' || !t.completed_at || dayIn(zone, new Date(t.completed_at)) >= weekStart),
+    [tasks, zone, weekStart],
   );
+  const visible = useMemo(
+    () => (activeFilter ? onBoard.filter((t) => t.category_id === activeFilter) : onBoard),
+    [onBoard, activeFilter],
+  );
+  const newest = progress?.unlocked ?? 1;
+  const town = useMemo(() => buildTown(tasks, board.rewards, newest), [tasks, board.rewards, newest]);
+  const { inTown, visit, leave } = useTownPage();
+  const [visitId, setVisitId] = useState<string | null>(null);
+  const visited = town.find((b) => b.id === visitId);
+  const [added, setAdded] = useState(0); // finished since you last looked at the town, for the phone
   const open = tasks.find((t) => t.id === openId);
   const { setNotice } = board;
   const goneElsewhere = openId !== null && !open;
@@ -107,6 +140,7 @@ export function Board({ user }: { user: User }) {
 
   function finished(task: Task) {
     celebrateTask(task.id, XP[task.size]);
+    setAdded((n) => n + 1);
     try { look?.onFinish?.(task); } catch (e) { console.error(e); }
   }
 
@@ -118,7 +152,7 @@ export function Board({ user }: { user: User }) {
   async function download() {
     const { data: days } = await supabase.from('days').select('day,goal,finished,result').order('day');
     const content = JSON.stringify({
-      app: 'Task Town', saved_at: new Date().toISOString(), categories, tasks, progress: score.progress, days,
+      app: 'Task Town', saved_at: new Date().toISOString(), categories, tasks, progress: score.progress, days, town: board.rewards,
     }, null, 2);
     const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
     const link = document.createElement('a');
@@ -139,6 +173,7 @@ export function Board({ user }: { user: User }) {
   }
 
   const view = score.progress && { tasks, categories, progress: score.progress };
+  const goToTown = () => { setAdded(0); visit(); };
 
   return (
     <ActiveLevel value={look}>
@@ -175,15 +210,22 @@ export function Board({ user }: { user: User }) {
         <button className="quiet" onClick={() => supabase.auth.signOut({ scope: 'local' })}>Log out</button>
       </header>
       <LevelBanner data={levels} />
-      {view && <LevelScene view={view} />}
+      <LevelLook />
+      {inTown
+        ? progress && (
+          <TownPage town={town} categories={categories} onOpen={setVisitId} progress={progress} onBack={leave}
+            filter={categories.find((c) => c.id === activeFilter)} onWeekStart={score.setWeekStart} />
+        )
+        : <TownBand town={town} categories={categories} onOpen={setVisitId} newest={newest} onVisit={goToTown} />}
 
       <DndContext sensors={sensors} collisionDetection={closestCorners}
         onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}
         onDragCancel={() => { setDragging(null); board.hold(false); board.preview(before.current); }}>
-        <main className="board">
+        <main className="board" hidden={inTown}>
           {COLUMNS.map((column) => (
             <Column key={column.id} {...column} tasks={inColumn(visible, column.id)} categories={categories}
-              board={board} filter={activeFilter} onOpen={setOpenId} onMove={move} />
+              board={board} filter={activeFilter} onOpen={setOpenId} onMove={move}
+              older={column.id === 'completed' ? tasks.length - onBoard.length : 0} onTown={goToTown} />
           ))}
         </main>
         <DragOverlay>
@@ -191,6 +233,12 @@ export function Board({ user }: { user: User }) {
         </DragOverlay>
       </DndContext>
 
+      <Tabs inTown={inTown} added={added} onBoard={leave} onTown={goToTown} />
+
+      {visited && progress && (
+        <BuildingDialog building={visited} category={categories.find((c) => c.id === visited.task?.category_id)} progress={progress}
+          onEdit={() => { setVisitId(null); setOpenId(visited.id); }} onClose={() => setVisitId(null)} />
+      )}
       {open && (
         <TaskDialog key={open.id} task={open} categories={categories} onClose={() => setOpenId(null)}
           onChange={(patch) => board.update(open.id, patch)}
@@ -220,9 +268,10 @@ const EMPTY: Record<Status, string> = {
 type ColumnProps = {
   id: Status; name: string; tasks: Task[]; categories: Category[]; board: BoardData;
   filter: string | null; onOpen: (id: string) => void; onMove: (task: Task, status: Status) => void;
+  older: number; onTown: () => void;
 };
 
-function Column({ id, name, tasks, categories, board, filter, onOpen, onMove }: ColumnProps) {
+function Column({ id, name, tasks, categories, board, filter, onOpen, onMove, older, onTown }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <section ref={setNodeRef} className={`column ${id}${isOver ? ' over' : ''}`} aria-label={name}>
@@ -237,6 +286,9 @@ function Column({ id, name, tasks, categories, board, filter, onOpen, onMove }: 
         </ul>
       </SortableContext>
       {tasks.length === 0 && <p className="empty">{filter ? 'No tasks in this category.' : EMPTY[id]}</p>}
+      {older > 0 && (
+        <button className="link older" onClick={onTown}>{older.toLocaleString('en')} finished before this week, in your town</button>
+      )}
     </section>
   );
 }

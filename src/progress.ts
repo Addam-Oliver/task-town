@@ -4,6 +4,8 @@ import type { Size } from './types';
 export type Progress = {
   today: string;
   time_zone: string;
+  /** The day finished tasks leave the board: 0 for Sunday, 1 for Monday. */
+  week_start: number;
   xp: number;
   level: number;
   freezes: number;

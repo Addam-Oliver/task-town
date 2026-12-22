@@ -2,10 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { landingPosition } from './logic';
 import type { Status } from './columns';
+import type { Reward } from './town';
 import type { Category, Task } from './types';
 
 const TASK_FIELDS =
   'id,title,size,due_date,category_id,notes,checklist,status,position,completed_at,created_at';
+
+/** Supabase returns at most 1000 rows at a time, and finished tasks add up over the years. */
+async function everything<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+  const all: T[] = [];
+  for (;;) {
+    const { data, error } = await page(all.length, all.length + 999);
+    if (error || !data) return null;
+    all.push(...data);
+    if (data.length < 1000) return all;
+  }
+}
 
 export type Notice = { text: string; action?: { label: string; run: () => void } };
 
@@ -19,6 +31,7 @@ export type Notice = { text: string; action?: { label: string; run: () => void }
 export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [rewards, setRewards] = useState<Reward[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [saving, setSaving] = useState(0);
@@ -94,12 +107,13 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     due.current.board = false;
     loading.current = true;
     const startedAt = edits.current;
-    const [t, c] = await Promise.all([
-      supabase.from('tasks').select(TASK_FIELDS).limit(5000),
+    const [t, r, c] = await Promise.all([
+      everything<Task>((from, to) => supabase.from('tasks').select(TASK_FIELDS).order('id').range(from, to).overrideTypes<Task[], { merge: false }>()),
+      everything<Reward>((from, to) => supabase.from('rewards').select('task_id,xp,neighborhood,placed_at').order('task_id').range(from, to)),
       supabase.from('categories').select('id,name,color').order('created_at'),
     ]);
     loading.current = false;
-    if (t.error || c.error) {
+    if (!t || !r || c.error) {
       setState((s) => (s === 'ready' ? s : 'failed'));
       due.current.board = true;
       catchUp(10_000);
@@ -107,7 +121,8 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     }
     // Something changed here while the answer was on its way: keep the newer version on screen.
     if (edits.current === startedAt) {
-      show(t.data as unknown as Task[]);
+      show(t);
+      setRewards(r);
       setCategories(c.data);
     } else {
       due.current.board = true;
@@ -235,7 +250,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   }, [show, track]);
 
   return {
-    tasks, categories, state, notice, setNotice, saving: saving > 0,
+    tasks, categories, rewards, state, notice, setNotice, saving: saving > 0,
     load, changed, hold, add, update, preview, move, remove, saveCategory, removeCategory,
   };
 }

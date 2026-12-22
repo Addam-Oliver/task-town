@@ -33,8 +33,9 @@ Needs Node.js 22 or newer.
 - `src/columns.ts` holds the four columns. No level may change them, and `tests/columns.test.ts` enforces it.
 - `supabase/migrations` holds the database setup. It is already applied to the project named in `.env`.
 - The database keeps the score (`0003_motivation.sql`), so the numbers are the same on every device and the browser cannot change them. Days that ended are settled the next time the app opens, so there is no nightly job.
+- Every finished task is a building in the town (`0006_town.sql`, `src/town.ts`, `src/Town.tsx`, `src/Drawings.tsx`). Its row in `rewards` holds the XP, the neighborhood and the date. Tasks finished before this week are hidden from the board and shown only in the town. Nothing is moved or deleted for this.
 - Open screens stay in step (`0005_sync.sql`, `src/useSync.ts`). After a saved change the database sends "something changed", without any task text, to that account's private channel. Each screen then loads the newest data, but never while you drag or while something is being saved.
-- `supabase/tests` checks the scoring, level and syncing rules. Run each file only on an empty, throwaway database that has the migrations.
+- `supabase/tests` checks the scoring, level, syncing and town rules. Run each file only on an empty, throwaway database that has the migrations.
 
 ## Levels that build themselves
 

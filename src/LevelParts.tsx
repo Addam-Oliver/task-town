@@ -3,10 +3,10 @@ import type { Level, LevelView } from './levels/api';
 import type { Task } from './types';
 
 /** If part of a level breaks, that part disappears and the board keeps working. */
-class Safe extends Component<{ children: ReactNode }, { broken: boolean }> {
+export class Safe extends Component<{ children: ReactNode; fallback?: ReactNode }, { broken: boolean }> {
   state = { broken: false };
   static getDerivedStateFromError() { return { broken: true }; }
-  render() { return this.state.broken ? null : this.props.children; }
+  render() { return this.state.broken ? this.props.fallback ?? null : this.props.children; }
 }
 
 export const ActiveLevel = createContext<Level | undefined>(undefined);
@@ -14,15 +14,9 @@ export const ActiveLevel = createContext<Level | undefined>(undefined);
 /** Adding ?safe to the address opens the app without any level, in case a look makes it unusable. */
 export const safeMode = new URLSearchParams(location.search).has('safe');
 
-export function LevelScene({ view }: { view: LevelView }) {
+export function LevelLook() {
   const level = useContext(ActiveLevel);
-  if (!level) return null;
-  return (
-    <>
-      <style>{level.css}</style>
-      {level.Scene && <Safe key={level.number}><section className="scene"><level.Scene {...view} /></section></Safe>}
-    </>
-  );
+  return level ? <style>{level.css}</style> : null;
 }
 
 export function LevelOverlay({ view }: { view: LevelView }) {

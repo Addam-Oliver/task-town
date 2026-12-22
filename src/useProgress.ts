@@ -78,10 +78,12 @@ export function useProgress(userId: string) {
   const setGoal = useCallback(async (tasks: number) => (await ask('set_goal', { tasks })) !== null, [ask]);
   const setTimeZone = useCallback(async (tz: string) => (await ask('set_time_zone', { tz })) !== null, [ask]);
 
+  const setWeekStart = useCallback(async (day: number) => (await ask('set_week_start', { day })) !== null, [ask]);
+
   const useLevel = useCallback(async (wanted: number) => (await ask('use_level', { wanted })) !== null, [ask]);
 
   return {
-    progress, party, greeting, refresh, refreshQuietly, setGoal, setTimeZone, useLevel,
+    progress, party, greeting, refresh, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,
     openGoal: useCallback(() => setGreeting(true), []), closeGreeting,
     endParty: useCallback(() => setParty(null), []),
   };
