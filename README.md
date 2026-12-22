@@ -1,6 +1,6 @@
 # Task Town
 
-A private task board. Each approved account has its own board. This is step 1 of the PRD, plus Google login.
+A private task board. Each approved account has its own board. Finishing tasks earns XP, levels and a daily streak. These are steps 1 and 2 of the PRD, plus Google login.
 
 ## Use it
 
@@ -32,3 +32,5 @@ Needs Node.js 22 or newer.
 
 - `src/columns.ts` holds the four columns. No level may change them, and `tests/columns.test.ts` enforces it.
 - `supabase/migrations` holds the database setup. It is already applied to the project named in `.env`.
+- The database keeps the score (`0003_motivation.sql`), so the numbers are the same on every device and the browser cannot change them. Days that ended are settled the next time the app opens, so there is no nightly job.
+- `supabase/tests/motivation.sql` checks the scoring rules. Run it only on an empty, throwaway database that has the migrations.

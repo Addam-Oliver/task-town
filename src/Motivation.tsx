@@ -1,0 +1,153 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Dialog } from './Dialog';
+import { celebrateBig } from './celebrate';
+import { goalReached, levelCost, MAX_FREEZES, news, plural, xpInLevel, type Progress } from './progress';
+import { deviceTimeZone, type ProgressData } from './useProgress';
+
+export function Stats({ data }: { data: ProgressData }) {
+  const [explaining, setExplaining] = useState(false);
+  const p = data.progress;
+  if (!p) return <div className="level" />;
+  const have = xpInLevel(p);
+  const need = levelCost(p.level);
+  const reached = goalReached(p);
+  return (
+    <>
+      <div className="level">
+        <p><b>Level {p.level}</b><span>{have.toLocaleString('en')} of {need.toLocaleString('en')} XP</span></p>
+        <div className="bar" role="progressbar" aria-label={`XP toward level ${p.level + 1}`}
+          aria-valuenow={have} aria-valuemin={0} aria-valuemax={need}>
+          <i style={{ width: `${Math.min(100, (have / need) * 100)}%` }} />
+        </div>
+      </div>
+      <div className="stats">
+        <button className={`stat goal${reached ? ' reached' : ''}`} onClick={data.openGoal}>
+          {p.goal === null && p.finished === 0
+            ? <><b>Choose</b><span>today's goal</span></>
+            : <><b>{p.finished} of {p.goal ?? 1}</b><span>{reached ? 'goal reached' : "today's goal"}</span></>}
+        </button>
+        <button className="stat streak" onClick={() => setExplaining(true)}>
+          <b>{plural(p.streak, 'day')}</b><span>streak</span>
+        </button>
+        <button className="stat freezes" onClick={() => setExplaining(true)}>
+          <b>{p.freezes}</b><span>{p.freezes === 1 ? 'freeze' : 'freezes'}</span>
+        </button>
+      </div>
+      {explaining && <StreakDialog p={p} data={data} onClose={() => setExplaining(false)} />}
+      {data.greeting && <GoalDialog p={p} data={data} />}
+      {data.party?.level && <LevelDialog p={p} data={data} level={data.party.level} />}
+      {data.party?.goal && !data.party.level && <GoalBanner p={p} onEnd={data.endParty} />}
+    </>
+  );
+}
+
+function hello() {
+  const hour = new Date().getHours();
+  return hour < 5 ? 'Hello!' : hour < 12 ? 'Good morning!' : hour < 18 ? 'Good afternoon!' : 'Good evening!';
+}
+
+function GoalDialog({ p, data }: { p: Progress; data: ProgressData }) {
+  const lowest = p.finished > 0 ? (p.goal ?? 1) : 1;
+  const [goal, setGoal] = useState(String(p.goal ?? Math.max(3, lowest)));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message] = useState(() => news(p));
+  const chosen = Number(goal);
+  const valid = Number.isInteger(chosen) && chosen >= lowest && chosen <= 99;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!valid) return setError(`Choose a number from ${lowest} to 99.`);
+    setBusy(true);
+    const saved = await data.setGoal(chosen);
+    setBusy(false);
+    if (saved) data.closeGreeting();
+    else setError('Your goal was not saved. Check your connection and try again.');
+  }
+
+  return (
+    <Dialog label="Today's goal" onClose={data.closeGreeting} tone="sunny">
+      <form className="moment" onSubmit={save} noValidate>
+        <h2>{message ? 'Welcome back!' : p.goal === null && !p.finished ? hello() : "Today's goal"}</h2>
+        {message && <p className="news">{message}</p>}
+        <p>How many tasks do you want to finish today?</p>
+        <div className="numbers" role="group" aria-label="Number of tasks">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button type="button" key={n} aria-pressed={chosen === n} disabled={n < lowest}
+              onClick={() => { setGoal(String(n)); setError(''); }}>{n}</button>
+          ))}
+        </div>
+        <label className="more">Or another number
+          <input type="number" inputMode="numeric" min={lowest} max={99} value={goal}
+            onChange={(e) => { setGoal(e.target.value); setError(''); }} />
+        </label>
+        {p.finished > 0 && (
+          <p className="hint">You already finished {plural(p.finished, 'task')} today, so the goal can only go up. Your streak then needs the new goal.</p>
+        )}
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>Set my goal</button>
+        <button type="button" className="link" onClick={data.closeGreeting}>Not now</button>
+      </form>
+    </Dialog>
+  );
+}
+
+function StreakDialog({ p, data, onClose }: { p: Progress; data: ProgressData; onClose: () => void }) {
+  const left = (p.goal ?? 1) - p.finished;
+  return (
+    <Dialog label="Your streak" onClose={onClose}>
+      <h2>{p.streak}-day streak, {plural(p.freezes, 'freeze')}</h2>
+      <p>{left <= 0 ? 'Today is already counted. Well done!' : `Finish ${plural(left, 'more task')} today to add a day.`}</p>
+      <ul className="rules">
+        <li>Your streak grows by one each day you reach your goal.</li>
+        <li>If you miss a day, one freeze is used and your streak stays the same.</li>
+        <li>If you miss a day with no freezes left, the streak starts again and you get 2 new freezes.</li>
+        <li>Each new level gives you 1 freeze, up to {MAX_FREEZES}.</li>
+        <li>Small tasks give 10 XP, medium 25 and large 50.</li>
+      </ul>
+      <p className="hint">Your day ends at midnight, {p.time_zone.replaceAll('_', ' ')} time.</p>
+      {p.time_zone !== deviceTimeZone && (
+        <button className="secondary" onClick={() => data.setTimeZone(deviceTimeZone)}>
+          Use {deviceTimeZone.replaceAll('_', ' ')} time instead
+        </button>
+      )}
+      <footer><span /><button className="primary" onClick={onClose}>Close</button></footer>
+    </Dialog>
+  );
+}
+
+function LevelDialog({ p, data, level }: { p: Progress; data: ProgressData; level: number }) {
+  useEffect(() => {
+    const timer = setTimeout(() => celebrateBig('level'), 80);
+    return () => clearTimeout(timer);
+  }, [level]);
+  return (
+    <Dialog label={`You reached level ${level}`} onClose={data.endParty} tone="lilac">
+      <div className="moment">
+        <h2>You reached level {level}!</h2>
+        <p>
+          {data.party?.freezeAdded ? '+1 streak freeze. ' : `Your freezes are full (${MAX_FREEZES}). `}
+          Your XP already counts toward level {level + 1}.
+        </p>
+        {data.party?.goal && <p>You reached today's goal too. Your streak is {plural(p.streak, 'day')}.</p>}
+        <p className="hint">The surprise upgrade for this level is not built yet. For now, keep finishing tasks on your current level.</p>
+        <button className="primary" onClick={data.endParty}>Back to my tasks</button>
+      </div>
+    </Dialog>
+  );
+}
+
+function GoalBanner({ p, onEnd }: { p: Progress; onEnd: () => void }) {
+  useEffect(() => {
+    // Slightly later than the celebration of the task itself.
+    const start = setTimeout(() => celebrateBig('goal'), 350);
+    const end = setTimeout(onEnd, 5000);
+    return () => { clearTimeout(start); clearTimeout(end); };
+  }, [onEnd]);
+  return (
+    <div className="goal-banner" role="status">
+      <b>Today's goal reached!</b>
+      <span>{p.streak}-day streak</span>
+    </div>
+  );
+}

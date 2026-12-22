@@ -13,8 +13,9 @@ export type Notice = { text: string; action?: { label: string; run: () => void }
  * All tasks and categories. Changes show on screen at once and are saved in the background.
  * A change that fails to save is kept in `unsaved` and sent again, so nothing you type is lost
  * while the page is open.
+ * `onScore` runs after a saved change that can earn or take back XP.
  */
-export function useBoard() {
+export function useBoard(onScore: () => void) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -55,6 +56,7 @@ export function useBoard() {
         return;
       }
       isNew.current.delete(id);
+      if (creating ? patch.status === 'completed' : patch.status || patch.size) onScore();
       if (data && !unsaved.current.has(id)) {
         show(latest.current.map((t) => (t.id === id ? { ...t, completed_at: data.completed_at } : t)));
       }

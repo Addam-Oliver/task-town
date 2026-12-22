@@ -1,5 +1,6 @@
 import { COLUMNS, type Status } from './columns';
 import { describeDue } from './logic';
+import { XP } from './progress';
 import type { Category, Task } from './types';
 
 const SIZES = { small: 'Small', medium: 'Medium', large: 'Large' };
@@ -26,6 +27,7 @@ export function Card({ task, category, lifted, onOpen, onMove }: Props) {
       </div>
       <div className="tags">
         <span>{SIZES[task.size]}</span>
+        {task.status === 'completed' && <span className="earned">+{XP[task.size]} XP</span>}
         {category && <span className="cat" style={{ background: `${category.color}38` }}><i style={{ background: category.color }} /><b dir="auto">{category.name}</b></span>}
         {due && <span className={`due ${due.urgency}`}>{due.label}</span>}
         {task.checklist.length > 0 && <span>{done}/{task.checklist.length} steps</span>}

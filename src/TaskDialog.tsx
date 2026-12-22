@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog } from './Dialog';
+import { XP } from './progress';
 import type { Category, Size, Step, Task } from './types';
 
 type Props = {
@@ -58,7 +59,7 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
         <div className="sizes">
           {(['small', 'medium', 'large'] as Size[]).map((s) => (
             <label key={s}><input type="radio" name="size" checked={task.size === s} onChange={() => onChange({ size: s })} />
-              <span>{s[0].toUpperCase() + s.slice(1)}</span></label>
+              <span>{s[0].toUpperCase() + s.slice(1)}<small>{XP[s]} XP</small></span></label>
           ))}
         </div>
       </fieldset>

@@ -10,13 +10,19 @@ import { between, inColumn } from './logic';
 import type { User } from '@supabase/supabase-js';
 import { continueWithGoogle, onWeb, supabase } from './supabase';
 import { useBoard, type BoardData } from './useBoard';
+import { useProgress } from './useProgress';
+import { celebrateTask, play, setSound, soundIsOn } from './celebrate';
+import { XP } from './progress';
+import { Stats } from './Motivation';
 import { Card } from './Card';
 import { TaskDialog } from './TaskDialog';
 import { Categories } from './Categories';
 import type { Category, Task } from './types';
 
 export function Board({ user }: { user: User }) {
-  const board = useBoard();
+  const score = useProgress(user.id);
+  const board = useBoard(score.refresh);
+  const [sound, changeSound] = useState(soundIsOn);
   const { tasks, categories } = board;
   const [filter, setFilter] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -78,11 +84,20 @@ export function Board({ user }: { user: User }) {
     if (!next || !original) return board.preview(before.current);
     if (next.status !== original.status || next.position !== original.position) {
       board.update(next.id, { status: next.status, position: next.position });
+      if (next.status === 'completed' && original.status !== 'completed') celebrateTask(next.id, XP[next.size]);
     }
   }
 
-  function download() {
-    const content = JSON.stringify({ app: 'Task Town', saved_at: new Date().toISOString(), categories, tasks }, null, 2);
+  function move(task: Task, status: Status) {
+    board.move(task.id, status);
+    if (status === 'completed' && task.status !== 'completed') celebrateTask(task.id, XP[task.size]);
+  }
+
+  async function download() {
+    const { data: days } = await supabase.from('days').select('day,goal,finished,result').order('day');
+    const content = JSON.stringify({
+      app: 'Task Town', saved_at: new Date().toISOString(), categories, tasks, progress: score.progress, days,
+    }, null, 2);
     const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -104,7 +119,10 @@ export function Board({ user }: { user: User }) {
   return (
     <div className="app">
       <header>
-        <h1>Task Town</h1>
+        <div className="top">
+          <h1>Task Town</h1>
+          <Stats data={score} />
+        </div>
         <nav className="filters" aria-label="Filter by category">
           {categories.length > 0 && (
             <button className="chip" aria-pressed={!activeFilter} onClick={() => setFilter(null)}>All</button>
@@ -120,6 +138,10 @@ export function Board({ user }: { user: User }) {
           </button>
         </nav>
         <span className="saved" role="status">{board.saving ? 'Saving...' : 'Saved'}</span>
+        <button className="quiet" aria-pressed={sound}
+          onClick={() => { setSound(!sound); changeSound(!sound); play('task'); }}>
+          {sound ? 'Sound on' : 'Sound off'}
+        </button>
         <button className="quiet" onClick={download}>Download my data</button>
         <span className="who" title={user.email}>{user.email}</span>
         {onWeb && user.app_metadata.providers?.includes('google') && (
@@ -134,7 +156,7 @@ export function Board({ user }: { user: User }) {
         <main className="board">
           {COLUMNS.map((column) => (
             <Column key={column.id} {...column} tasks={inColumn(visible, column.id)} categories={categories}
-              board={board} filter={activeFilter} onOpen={setOpenId} />
+              board={board} filter={activeFilter} onOpen={setOpenId} onMove={move} />
           ))}
         </main>
         <DragOverlay>
@@ -168,10 +190,10 @@ const EMPTY: Record<Status, string> = {
 
 type ColumnProps = {
   id: Status; name: string; tasks: Task[]; categories: Category[]; board: BoardData;
-  filter: string | null; onOpen: (id: string) => void;
+  filter: string | null; onOpen: (id: string) => void; onMove: (task: Task, status: Status) => void;
 };
 
-function Column({ id, name, tasks, categories, board, filter, onOpen }: ColumnProps) {
+function Column({ id, name, tasks, categories, board, filter, onOpen, onMove }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <section ref={setNodeRef} className={`column ${id}${isOver ? ' over' : ''}`} aria-label={name}>
@@ -181,7 +203,7 @@ function Column({ id, name, tasks, categories, board, filter, onOpen }: ColumnPr
         <ul>
           {tasks.map((task) => (
             <SortableCard key={task.id} task={task} category={categories.find((c) => c.id === task.category_id)}
-              onOpen={() => onOpen(task.id)} onMove={(status) => board.move(task.id, status)} />
+              onOpen={() => onOpen(task.id)} onMove={(status) => onMove(task, status)} />
           ))}
         </ul>
       </SortableContext>
@@ -212,7 +234,7 @@ type SortableProps = { task: Task; category?: Category; onOpen: () => void; onMo
 function SortableCard(props: SortableProps) {
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: props.task.id });
   return (
-    <li ref={setNodeRef} {...listeners} className={isDragging ? 'ghost' : undefined}
+    <li ref={setNodeRef} {...listeners} data-task={props.task.id} className={isDragging ? 'ghost' : undefined}
       style={{ transform: CSS.Translate.toString(transform), transition }}>
       <Card {...props} />
     </li>

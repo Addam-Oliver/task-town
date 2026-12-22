@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from './supabase';
+import { dayIn, news, toCelebrate, type Party, type Progress } from './progress';
+
+export const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** XP, level, goal and streak. The database does the counting, this only asks for the result. */
+export function useProgress(userId: string) {
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [party, setParty] = useState<Party | null>(null);
+  const [greeting, setGreeting] = useState(false);
+  const latest = useRef<Progress | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const skipKey = `goal-skipped-${userId}`;
+
+  /** Requests run one after another, so an older answer never replaces a newer one. */
+  const ask = useCallback((name: string, args: object): Promise<Progress | null> => {
+    const run = queue.current.then(async () => {
+      const { data, error } = await supabase.rpc(name, args);
+      if (error || !data) return null;
+      const next = data as Progress;
+      const found = latest.current && toCelebrate(latest.current, next);
+      latest.current = next;
+      setProgress(next);
+      if (found) setParty(found);
+      return next;
+    });
+    queue.current = run.catch(() => null);
+    return run.catch(() => null);
+  }, []);
+
+  const refresh = useCallback(() => ask('open_day', { device_time_zone: deviceTimeZone }), [ask]);
+
+  /** On the first visit of a day, ask for the goal and tell what happened in the meantime. */
+  const greet = useCallback(async () => {
+    const p = await refresh();
+    if (!p || document.querySelector('dialog[open]')) return;
+    const noGoalYet = p.goal === null && p.finished === 0 && localStorage.getItem(skipKey) !== p.today;
+    if (noGoalYet || news(p)) setGreeting(true);
+  }, [refresh, skipKey]);
+
+  useEffect(() => {
+    void greet();
+    const back = () => { if (document.visibilityState === 'visible') void greet(); };
+    // A board left open past midnight moves on to the new day without interrupting you.
+    const clock = window.setInterval(() => {
+      if (latest.current && dayIn(latest.current.time_zone) !== latest.current.today) void refresh();
+    }, 60_000);
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('online', back);
+    return () => {
+      clearInterval(clock);
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('online', back);
+    };
+  }, [greet, refresh]);
+
+  const closeGreeting = useCallback(() => {
+    setGreeting(false);
+    const p = latest.current;
+    if (!p) return;
+    if (p.goal === null) localStorage.setItem(skipKey, p.today);
+    if (news(p)) {
+      latest.current = { ...p, frozen_unseen: 0, lost_unseen: 0 };
+      setProgress(latest.current);
+      queue.current = queue.current.then(async () => { await supabase.rpc('seen_news'); }).catch(() => null);
+    }
+  }, [skipKey]);
+
+  const setGoal = useCallback(async (tasks: number) => (await ask('set_goal', { tasks })) !== null, [ask]);
+  const setTimeZone = useCallback(async (tz: string) => (await ask('set_time_zone', { tz })) !== null, [ask]);
+
+  return {
+    progress, party, greeting, refresh, setGoal, setTimeZone,
+    openGoal: useCallback(() => setGreeting(true), []), closeGreeting,
+    endParty: useCallback(() => setParty(null), []),
+  };
+}
+
+export type ProgressData = ReturnType<typeof useProgress>;

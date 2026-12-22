@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 
-export function Dialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+type Props = { label: string; onClose: () => void; children: ReactNode; tone?: 'sunny' | 'lilac' };
+
+export function Dialog({ label, onClose, children, tone }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
   useEffect(() => {
@@ -8,7 +10,7 @@ export function Dialog({ label, onClose, children }: { label: string; onClose: (
     if (!dialog.open) dialog.showModal();
   }, []);
   return (
-    <dialog ref={ref} aria-label={label} onCancel={(e) => { e.preventDefault(); onClose(); }}
+    <dialog ref={ref} className={tone} aria-label={label} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onMouseDown={(e) => { pressedOutside.current = e.target === ref.current; }}
       onClick={(e) => { if (e.target === ref.current && pressedOutside.current) onClose(); }}>
       <div className="sheet">{children}</div>
