@@ -78,7 +78,7 @@ const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ su
 
 function standIn(active) {
   const task = (i, title, status, size, more = {}) => ({
-    id: `10000000-0000-4000-8000-00000000000${i}`, title, size, due_date: null, category_id: null, notes: '', checklist: [],
+    id: `10000000-0000-4000-8000-00000000000${i}`, title, size, due_date: null, due_time: null, category_id: null, notes: '', checklist: [],
     status, position: i * 1000, completed_at: status === 'completed' ? new Date().toISOString() : null, created_at: '2026-12-01T00:00:00Z', ...more,
   });
   const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
@@ -95,7 +95,7 @@ function standIn(active) {
       task(2, 'לקנות מתנה ליום ההולדת של אמא', 'not_started', 'medium'),
       task(3, 'Write a rather long project summary with an unusually-long-word-in-the-middle-of-the-title for the team', 'in_progress', 'large',
         { category_id: 'c1', due_date: day(-3), notes: 'x', checklist: [{ id: 'a', text: 'Outline', done: true }, { id: 'b', text: 'Draft', done: false }] }),
-      task(4, 'Course assignment', 'needs_approval', 'large', { category_id: 'c1', due_date: day(1) }),
+      task(4, 'Course assignment', 'needs_approval', 'large', { category_id: 'c1', due_date: day(1), due_time: '15:30:00' }),
       task(5, 'Pay electricity bill', 'completed', 'small', { category_id: 'c2' }),
     ],
     score: { today: day(0), time_zone: 'UTC', week_start: 0, xp: 900, level: Math.max(N, 2), freezes: 3, goal: 5, finished: 1, streak: 6, frozen_unseen: 0, lost_unseen: 0, active, unlocked: Math.max(N, 2), build_started_at: null },

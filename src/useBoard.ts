@@ -6,7 +6,7 @@ import type { Reward } from './town';
 import type { Category, Task } from './types';
 
 const TASK_FIELDS =
-  'id,title,size,due_date,category_id,notes,checklist,status,position,completed_at,created_at';
+  'id,title,size,due_date,due_time,category_id,notes,checklist,status,position,completed_at,created_at';
 
 /** Supabase returns at most 1000 rows at a time, and finished tasks add up over the years. */
 async function everything<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
@@ -121,7 +121,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     }
     // Something changed here while the answer was on its way: keep the newer version on screen.
     if (edits.current === startedAt) {
-      show(t);
+      show(t.map((task) => ({ ...task, due_time: task.due_time?.slice(0, 5) ?? null })));
       setRewards(r);
       setCategories(c.data);
     } else {
@@ -192,7 +192,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
 
   const add = useCallback((title: string, categoryId: string | null) => {
     insert({
-      id: crypto.randomUUID(), title, size: 'medium', due_date: null, category_id: categoryId,
+      id: crypto.randomUUID(), title, size: 'medium', due_date: null, due_time: null, category_id: categoryId,
       notes: '', checklist: [], status: 'not_started',
       position: landingPosition(latest.current, 'not_started'),
       completed_at: null, created_at: new Date().toISOString(),

@@ -24,18 +24,49 @@ export function landingPosition(tasks: Task[], status: Status): number {
 
 export type Due = { label: string; urgency: 'later' | 'soon' | 'today' | 'late' };
 
-export function describeDue(date: string, now = new Date()): Due {
+/** "15:00" becomes "3:00 PM". Twelve in the daytime is "noon", because "12:00 PM" confuses people. */
+export function clockTime(time: string): string {
+  const [h, m] = time.split(':').map(Number);
+  if (h === 12 && m === 0) return 'noon';
+  return `${h % 12 || 12}:${twoDigits(m)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Without a time, a task may be done until the end of its day and is late from the next day on. */
+export function describeDue(date: string, time: string | null, now = new Date()): Due {
   const [y, m, d] = date.split('-').map(Number);
   const days = Math.round(
     (Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000,
   );
+  const at = time ? `, ${clockTime(time)}` : '';
   if (days < -1) return { label: `${-days} days late`, urgency: 'late' };
   if (days === -1) return { label: '1 day late', urgency: 'late' };
-  if (days === 0) return { label: 'Due today', urgency: 'today' };
-  if (days === 1) return { label: 'Due tomorrow', urgency: 'soon' };
+  if (days === 0 && time) {
+    const [hour, minute] = time.split(':').map(Number);
+    if (now.getHours() * 60 + now.getMinutes() > hour * 60 + minute) return { label: `Was due ${clockTime(time)}`, urgency: 'late' };
+  }
+  if (days === 0) return { label: `Due today${at}`, urgency: 'today' };
+  if (days === 1) return { label: `Due tomorrow${at}`, urgency: 'soon' };
   const sameYear = y === now.getFullYear();
   const label = new Date(y, m - 1, d).toLocaleDateString('en', {
     day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }),
   });
-  return { label: `Due ${label}`, urgency: 'later' };
+  return { label: `Due ${label}${at}`, urgency: 'later' };
+}
+
+/** Says in full what the chosen date and time mean. */
+export function explainDue(date: string, time: string | null): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const day = new Date(y, m - 1, d).toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' });
+  if (!time) return `You have all of ${day}, until midnight at the end of the day.`;
+  if (time === '00:00') return `Due at 12:00 AM, the very start of ${day}. For the end of the day, remove the time.`;
+  return `Due ${day} at ${clockTime(time)}.`;
+}
+
+const twoDigits = (n: number) => String(n).padStart(2, '0');
+
+/** The day for a time chosen without a date: today, or tomorrow if that time is already over. */
+export function nextDayFor(time: string, now = new Date()): string {
+  const passed = time <= `${twoDigits(now.getHours())}:${twoDigits(now.getMinutes())}`;
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (passed ? 1 : 0));
+  return `${day.getFullYear()}-${twoDigits(day.getMonth() + 1)}-${twoDigits(day.getDate())}`;
 }

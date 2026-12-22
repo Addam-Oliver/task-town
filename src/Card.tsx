@@ -12,7 +12,7 @@ type Props = {
 };
 
 export function Card({ task, category, lifted, onOpen, onMove }: Props) {
-  const due = task.due_date && task.status !== 'completed' ? describeDue(task.due_date) : null;
+  const due = task.due_date && task.status !== 'completed' ? describeDue(task.due_date, task.due_time) : null;
   const done = task.checklist.filter((s) => s.done).length;
   return (
     <article className={`card${lifted ? ' lifted' : ''}`}>

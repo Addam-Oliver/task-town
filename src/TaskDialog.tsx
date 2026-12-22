@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog } from './Dialog';
+import { explainDue, nextDayFor } from './logic';
 import { XP } from './progress';
 import type { Category, Size, Step, Task } from './types';
 
@@ -91,10 +92,17 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
         </div>
       </fieldset>
 
-      <div className="pair">
+      <div className="when">
         <label className="field">Due date
           <input type="date" value={task.due_date ?? ''} max="9999-12-31"
-            onChange={(e) => onChange({ due_date: e.target.value || null })} />
+            onChange={(e) => onChange(e.target.value ? { due_date: e.target.value } : { due_date: null, due_time: null })} />
+        </label>
+        <label className="field">Time (optional)
+          <input type="time" value={task.due_time ?? ''}
+            onChange={(e) => {
+              const time = e.target.value.slice(0, 5) || null;
+              onChange(time && !task.due_date ? { due_time: time, due_date: nextDayFor(time) } : { due_time: time });
+            }} />
         </label>
         <label className="field">Category
           <select value={task.category_id ?? ''} onChange={(e) => onChange({ category_id: e.target.value || null })}>
@@ -102,6 +110,12 @@ export function TaskDialog({ task, categories, onChange, onDelete, onClose }: Pr
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
+        {task.due_date && (
+          <p className="hint" role="status">
+            {explainDue(task.due_date, task.due_time)}
+            {task.due_time && <button className="link" onClick={() => onChange({ due_time: null })}>Remove time</button>}
+          </p>
+        )}
       </div>
 
       <fieldset>

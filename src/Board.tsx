@@ -43,6 +43,15 @@ function useTownPage() {
   return { inTown, visit, leave };
 }
 
+/** Draws the board again every minute, so a task turns late when its time has passed. */
+function useEveryMinute() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+}
+
 export function Board({ user }: { user: User }) {
   const score = useProgress(user.id);
   const board = useBoard(score.refresh, score.refreshQuietly);
@@ -51,6 +60,7 @@ export function Board({ user }: { user: User }) {
   const look = safeMode ? undefined : LEVELS.get(score.progress?.active ?? 1);
   const [sound, changeSound] = useState(soundIsOn);
   const { tasks, categories } = board;
+  useEveryMinute();
   const [filter, setFilter] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);

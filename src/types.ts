@@ -8,6 +8,8 @@ export type Task = {
   title: string;
   size: Size;
   due_date: string | null;
+  /** Optional, as HH:MM. Without it, the task is due by the end of the day. */
+  due_time: string | null;
   category_id: string | null;
   notes: string;
   checklist: Step[];
