@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Dialog } from './Dialog';
 import { celebrateBig } from './celebrate';
+import { LevelsDialog, waitingText } from './LevelUp';
+import type { LevelsData } from './useLevels';
 import { goalReached, levelCost, MAX_FREEZES, news, plural, xpInLevel, type Progress } from './progress';
 import { deviceTimeZone, type ProgressData } from './useProgress';
 
-export function Stats({ data }: { data: ProgressData }) {
+export function Stats({ data, levels }: { data: ProgressData; levels: LevelsData }) {
+  const [choosing, setChoosing] = useState(false);
   const [explaining, setExplaining] = useState(false);
   const p = data.progress;
   if (!p) return <div className="level" />;
@@ -13,13 +16,13 @@ export function Stats({ data }: { data: ProgressData }) {
   const reached = goalReached(p);
   return (
     <>
-      <div className="level">
-        <p><b>Level {p.level}</b><span>{have.toLocaleString('en')} of {need.toLocaleString('en')} XP</span></p>
-        <div className="bar" role="progressbar" aria-label={`XP toward level ${p.level + 1}`}
+      <button className="level" title="See your levels" onClick={() => setChoosing(true)}>
+        <span className="level-text"><b>Level {p.level}</b><span>{have.toLocaleString('en')} of {need.toLocaleString('en')} XP</span></span>
+        <span className="bar" role="progressbar" aria-label={`XP toward level ${p.level + 1}`}
           aria-valuenow={have} aria-valuemin={0} aria-valuemax={need}>
           <i style={{ width: `${Math.min(100, (have / need) * 100)}%` }} />
-        </div>
-      </div>
+        </span>
+      </button>
       <div className="stats">
         <button className={`stat goal${reached ? ' reached' : ''}`} onClick={data.openGoal}>
           {p.goal === null && p.finished === 0
@@ -33,9 +36,10 @@ export function Stats({ data }: { data: ProgressData }) {
           <b>{p.freezes}</b><span>{p.freezes === 1 ? 'freeze' : 'freezes'}</span>
         </button>
       </div>
+      {choosing && <LevelsDialog p={p} data={levels} onClose={() => setChoosing(false)} />}
       {explaining && <StreakDialog p={p} data={data} onClose={() => setExplaining(false)} />}
       {data.greeting && <GoalDialog p={p} data={data} />}
-      {data.party?.level && <LevelDialog p={p} data={data} level={data.party.level} />}
+      {data.party?.level && <LevelDialog p={p} data={data} levels={levels} level={data.party.level} />}
       {data.party?.goal && !data.party.level && <GoalBanner p={p} onEnd={data.endParty} />}
     </>
   );
@@ -116,7 +120,7 @@ function StreakDialog({ p, data, onClose }: { p: Progress; data: ProgressData; o
   );
 }
 
-function LevelDialog({ p, data, level }: { p: Progress; data: ProgressData; level: number }) {
+function LevelDialog({ p, data, levels, level }: { p: Progress; data: ProgressData; levels: LevelsData; level: number }) {
   useEffect(() => {
     const timer = setTimeout(() => celebrateBig('level'), 80);
     return () => clearTimeout(timer);
@@ -125,12 +129,12 @@ function LevelDialog({ p, data, level }: { p: Progress; data: ProgressData; leve
     <Dialog label={`You reached level ${level}`} onClose={data.endParty} tone="lilac">
       <div className="moment">
         <h2>You reached level {level}!</h2>
+        {levels.waiting && <p>{waitingText(levels.waiting)}</p>}
         <p>
           {data.party?.freezeAdded ? '+1 streak freeze. ' : `Your freezes are full (${MAX_FREEZES}). `}
           Your XP already counts toward level {level + 1}.
         </p>
         {data.party?.goal && <p>You reached today's goal too. Your streak is {plural(p.streak, 'day')}.</p>}
-        <p className="hint">The surprise upgrade for this level is not built yet. For now, keep finishing tasks on your current level.</p>
         <button className="primary" onClick={data.endParty}>Back to my tasks</button>
       </div>
     </Dialog>

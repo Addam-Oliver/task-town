@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check-level": "node scripts/check-level.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",

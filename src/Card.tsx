@@ -1,6 +1,7 @@
 import { COLUMNS, type Status } from './columns';
 import { describeDue } from './logic';
 import { XP } from './progress';
+import { LevelCardExtra } from './LevelParts';
 import type { Category, Task } from './types';
 
 const SIZES = { small: 'Small', medium: 'Medium', large: 'Large' };
@@ -39,6 +40,7 @@ export function Card({ task, category, lifted, onOpen, onMove }: Props) {
           <button className="secondary" onClick={() => onMove?.('in_progress')}>Send back</button>
         </div>
       )}
+      <LevelCardExtra task={task} />
     </article>
   );
 }

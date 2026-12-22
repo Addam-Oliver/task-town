@@ -1,6 +1,6 @@
 # Task Town
 
-A private task board. Each approved account has its own board. Finishing tasks earns XP, levels and a daily streak. These are steps 1 and 2 of the PRD, plus Google login.
+A private task board. Each approved account has its own board. Finishing tasks earns XP, levels and a daily streak. Reaching a level makes Claude Code build a surprise upgrade for the app.
 
 ## Use it
 
@@ -34,3 +34,15 @@ Needs Node.js 22 or newer.
 - `supabase/migrations` holds the database setup. It is already applied to the project named in `.env`.
 - The database keeps the score (`0003_motivation.sql`), so the numbers are the same on every device and the browser cannot change them. Days that ended are settled the next time the app opens, so there is no nightly job.
 - `supabase/tests/motivation.sql` checks the scoring rules. Run it only on an empty, throwaway database that has the migrations.
+
+## Levels that build themselves
+
+1. Reaching a level records one request in `level_builds`.
+2. The app calls the Edge Function `start-level`, which starts a Claude Code scheduled task and sends only the level number.
+3. Claude Code follows `levels/BUILD.md` and pushes the branch `claude/level-N`.
+4. `.github/workflows/level.yml` checks the level (`npm run check-level -- N`) and adds it to `main` only if everything passes.
+5. Vercel publishes it. The app sees it in `levels.json` and shows the Unlock button.
+
+The function needs two secrets in Supabase (Edge Functions, then Secrets): `LEVEL_BUILDER_URL` and `LEVEL_BUILDER_TOKEN`, both from the API trigger of the scheduled task.
+
+If a look ever makes the app unusable, open the address with `?safe` at the end and choose another level.

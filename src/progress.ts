@@ -12,6 +12,11 @@ export type Progress = {
   streak: number;
   frozen_unseen: number;
   lost_unseen: number;
+  /** The level whose look is in use, and the highest one opened so far. */
+  active: number;
+  unlocked: number;
+  /** When Claude Code started on the next level, if you reached one that you have not opened. */
+  build_started_at: string | null;
 };
 
 export const XP: Record<Size, number> = { small: 10, medium: 25, large: 50 };

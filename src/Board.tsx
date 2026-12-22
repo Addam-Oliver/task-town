@@ -14,6 +14,10 @@ import { useProgress } from './useProgress';
 import { celebrateTask, play, setSound, soundIsOn } from './celebrate';
 import { XP } from './progress';
 import { Stats } from './Motivation';
+import { useLevels } from './useLevels';
+import { LEVELS } from './levels';
+import { LevelBanner } from './LevelUp';
+import { ActiveLevel, LevelOverlay, LevelScene, safeMode } from './LevelParts';
 import { Card } from './Card';
 import { TaskDialog } from './TaskDialog';
 import { Categories } from './Categories';
@@ -22,6 +26,8 @@ import type { Category, Task } from './types';
 export function Board({ user }: { user: User }) {
   const score = useProgress(user.id);
   const board = useBoard(score.refresh);
+  const levels = useLevels(score);
+  const look = safeMode ? undefined : LEVELS.get(score.progress?.active ?? 1);
   const [sound, changeSound] = useState(soundIsOn);
   const { tasks, categories } = board;
   const [filter, setFilter] = useState<string | null>(null);
@@ -84,13 +90,18 @@ export function Board({ user }: { user: User }) {
     if (!next || !original) return board.preview(before.current);
     if (next.status !== original.status || next.position !== original.position) {
       board.update(next.id, { status: next.status, position: next.position });
-      if (next.status === 'completed' && original.status !== 'completed') celebrateTask(next.id, XP[next.size]);
+      if (next.status === 'completed' && original.status !== 'completed') finished(next);
     }
+  }
+
+  function finished(task: Task) {
+    celebrateTask(task.id, XP[task.size]);
+    try { look?.onFinish?.(task); } catch (e) { console.error(e); }
   }
 
   function move(task: Task, status: Status) {
     board.move(task.id, status);
-    if (status === 'completed' && task.status !== 'completed') celebrateTask(task.id, XP[task.size]);
+    if (status === 'completed' && task.status !== 'completed') finished(task);
   }
 
   async function download() {
@@ -116,12 +127,15 @@ export function Board({ user }: { user: User }) {
     );
   }
 
+  const view = score.progress && { tasks, categories, progress: score.progress };
+
   return (
-    <div className="app">
+    <ActiveLevel value={look}>
+    <div className="app" data-level={look?.number ?? 1}>
       <header>
         <div className="top">
           <h1>Task Town</h1>
-          <Stats data={score} />
+          <Stats data={score} levels={levels} />
         </div>
         <nav className="filters" aria-label="Filter by category">
           {categories.length > 0 && (
@@ -149,6 +163,8 @@ export function Board({ user }: { user: User }) {
         )}
         <button className="quiet" onClick={() => supabase.auth.signOut({ scope: 'local' })}>Log out</button>
       </header>
+      <LevelBanner data={levels} />
+      {view && <LevelScene view={view} />}
 
       <DndContext sensors={sensors} collisionDetection={closestCorners}
         onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}
@@ -177,7 +193,9 @@ export function Board({ user }: { user: User }) {
           <button aria-label="Close message" onClick={() => board.setNotice(null)}>✕</button>
         </div>
       )}
+      {view && <LevelOverlay view={view} />}
     </div>
+    </ActiveLevel>
   );
 }
 

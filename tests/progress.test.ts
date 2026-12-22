@@ -4,7 +4,7 @@ import sql from '../supabase/migrations/0003_motivation.sql?raw';
 
 const p = (patch: Partial<Progress> = {}): Progress => ({
   today: '2027-01-04', time_zone: 'UTC', xp: 0, level: 1, freezes: 2, goal: 3, finished: 0, streak: 0,
-  frozen_unseen: 0, lost_unseen: 0, ...patch,
+  frozen_unseen: 0, lost_unseen: 0, active: 1, unlocked: 1, build_started_at: null, ...patch,
 });
 
 test('the app and the database use the same numbers', () => {

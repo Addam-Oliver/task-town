@@ -1,0 +1,37 @@
+# Checks a level that Claude Code pushed, and publishes it only if every check passes.
+# It runs only on branches of this repository, so nobody else can publish a level.
+name: Level
+on:
+  push:
+    branches: ['claude/level-*']
+permissions:
+  contents: write
+concurrency: level
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Read the level number and take in the newest main
+        env: { BRANCH: '${{ github.ref_name }}' }
+        run: |
+          level="${BRANCH#claude/level-}"; level="${level%%-*}"
+          [[ "$level" =~ ^[0-9]+$ ]] || { echo "No level number in $BRANCH"; exit 1; }
+          echo "LEVEL=$level" >> "$GITHUB_ENV"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git cat-file -e "origin/main:src/levels/level-$level" 2>/dev/null; then echo "Level $level is already published"; exit 1; fi
+          git merge --no-edit origin/main
+          git diff --quiet origin/main -- scripts .github package.json package-lock.json || { echo "A level may not change the checks"; exit 1; }
+      - run: npm ci
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps --only-shell chromium
+      - run: npm run check-level -- "$LEVEL" --shots "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: '${{ runner.temp }}/shots', if-no-files-found: ignore, retention-days: 7 }
+      - name: Publish (hidden until it is unlocked)
+        run: git push origin HEAD:main

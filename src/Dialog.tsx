@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 
-type Props = { label: string; onClose: () => void; children: ReactNode; tone?: 'sunny' | 'lilac' };
+type Props = { label: string; onClose: () => void; children: ReactNode; tone?: 'sunny' | 'lilac' | 'sky' };
 
 export function Dialog({ label, onClose, children, tone }: Props) {
   const ref = useRef<HTMLDialogElement>(null);

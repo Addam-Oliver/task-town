@@ -1,0 +1,269 @@
+/**
+ * Decides whether a level may be published.
+ *   npm run check-level -- 2 [--shots folder]
+ * 1. The branch changes only the level's own files, and they use only what levels may use.
+ * 2. Tests and build pass.
+ * 3. The app works in a real browser with the level on, on a computer and two phone sizes,
+ *    and still works for someone on level 1. Supabase is replaced by a small stand-in.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+const N = Number(process.argv[2]);
+const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
+if (!/^\d+$/.test(process.argv[2] ?? '') || N === 1) { console.error('Usage: npm run check-level -- <number> [--shots folder]'); process.exit(2); }
+
+const problems = [];
+const check = (name, good, detail = '') => {
+  console.log(`${good ? 'PASS' : 'FAIL'} ${name}${good || !detail ? '' : `: ${detail}`}`);
+  if (!good) problems.push(name);
+};
+const stopIfBroken = () => { if (problems.length) { console.error(`\n${problems.length} problem(s). The level is not published.`); process.exit(1); } };
+const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+// ---- 1. Files -------------------------------------------------------------------------------
+const folder = `src/levels/level-${N}`;
+const base = run('git', 'merge-base', 'HEAD', 'origin/main').trim();
+const changed = new Set([
+  ...run('git', 'diff', '--name-only', '--no-renames', base).split('\n'),
+  ...run('git', 'ls-files', '--others', '--exclude-standard').split('\n'),
+].filter(Boolean));
+const outside = [...changed].filter((f) => !f.startsWith(`${folder}/`) && f !== 'levels/HISTORY.md');
+check('only the level itself was changed', outside.length === 0, outside.join(', '));
+check('the level has an index.tsx', existsSync(`${folder}/index.tsx`));
+stopIfBroken();
+
+const files = readdirSync(folder, { recursive: true }).map(String).filter((f) => statSync(join(folder, f)).isFile());
+check('the level is not too big (1 MB)', files.reduce((sum, f) => sum + statSync(join(folder, f)).size, 0) < 1_000_000);
+const kinds = files.filter((f) => !/\.(tsx?|css|svg|png|webp|jpg)$/.test(f));
+check('only code, styles and pictures', kinds.length === 0, kinds.join(', '));
+const allowed = (from) => from === 'react' || from === '../api' || /^\.\/(?!.*\.\.)/.test(from)
+  || (/^\.\.\/level-(\d+)(\/(?!.*\.\.).*)?$/.test(from) && Number(/level-(\d+)/.exec(from)[1]) < N);
+const forbidden = /\b(fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|eval\s*\(|new Function|localStorage|sessionStorage|indexedDB|document\.cookie|[Ss]upabase|dangerouslySetInnerHTML|innerHTML|importScripts|serviceWorker|postMessage)/;
+for (const f of files.filter((f) => /\.(tsx?|css|svg)$/.test(f))) {
+  const text = readFileSync(join(folder, f), 'utf8');
+  if (/\.tsx?$/.test(f)) {
+    const imports = [...text.matchAll(/\b(?:from|import)\s*\(?\s*(['"`])(.*?)\1/g)].map((m) => m[2]);
+    const wrong = imports.filter((i) => !allowed(i.split('?')[0]) || (/\.css$/.test(i)));
+    check(`${f}: imports only what a level may use`, wrong.length === 0, wrong.join(', '));
+    const word = forbidden.exec(text)?.[0];
+    check(`${f}: no storage, network or page access`, !word, word);
+  }
+  const links = [...text.matchAll(/(?:https?:)?\/\/[\w-]+\.[\w.-]+/g)].map((m) => m[0]).filter((l) => !l.includes('www.w3.org'));
+  check(`${f}: no outside addresses`, links.length === 0 && !/@import/.test(text), links.join(', ') || '@import');
+}
+stopIfBroken();
+
+// ---- 2. Tests and build ----------------------------------------------------------------------
+for (const script of ['test', 'build']) {
+  try { run('npm', 'run', script); check(`npm run ${script}`, true); }
+  catch (e) { check(`npm run ${script}`, false, `\n${(e.stdout + e.stderr).slice(-3000)}`); }
+}
+stopIfBroken();
+check('the app contains the level', JSON.parse(readFileSync('dist/levels.json', 'utf8')).includes(N));
+
+// ---- 3. A real browser -----------------------------------------------------------------------
+const { chromium } = createRequire(import.meta.url)('playwright');
+const NAMES = ['Not started yet', 'In progress', 'Needs approval', 'Completed'];
+const env = readFileSync('.env', 'utf8');
+const supabase = /VITE_SUPABASE_URL=(\S+)/.exec(env)[1];
+const page$ = readFileSync('dist/index.html');
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const user = { id: '00000000-0000-4000-8000-00000000000a', aud: 'authenticated', role: 'authenticated', email: 'person@example.com', app_metadata: { providers: ['google'] }, user_metadata: {}, created_at: '2026-01-01' };
+const until = Math.floor(Date.now() / 1000) + 86_400;
+const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, exp: until })}.x`, token_type: 'bearer', expires_in: 86_400, expires_at: until, refresh_token: 'r', user };
+
+function standIn(active) {
+  const task = (i, title, status, size, more = {}) => ({
+    id: `10000000-0000-4000-8000-00000000000${i}`, title, size, due_date: null, category_id: null, notes: '', checklist: [],
+    status, position: i * 1000, completed_at: status === 'completed' ? '2026-12-20T10:00:00Z' : null, created_at: '2026-12-01T00:00:00Z', ...more,
+  });
+  const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const cats = [{ id: 'c1', name: 'Work', color: '#3a86d6' }, { id: 'c2', name: 'Home', color: '#ff7a59' }];
+  return {
+    cats, state: null,
+    tasks: [
+      task(1, 'Book dentist', 'not_started', 'small', { category_id: 'c2', due_date: day(0) }),
+      task(2, 'לקנות מתנה ליום ההולדת של אמא', 'not_started', 'medium'),
+      task(3, 'Write a rather long project summary with an unusually-long-word-in-the-middle-of-the-title for the team', 'in_progress', 'large',
+        { category_id: 'c1', due_date: day(-3), notes: 'x', checklist: [{ id: 'a', text: 'Outline', done: true }, { id: 'b', text: 'Draft', done: false }] }),
+      task(4, 'Course assignment', 'needs_approval', 'large', { category_id: 'c1', due_date: day(1) }),
+      task(5, 'Pay electricity bill', 'completed', 'small', { category_id: 'c2' }),
+    ],
+    score: { today: day(0), time_zone: 'UTC', xp: 900, level: Math.max(N, 2), freezes: 3, goal: 5, finished: 1, streak: 6, frozen_unseen: 0, lost_unseen: 0, active, unlocked: Math.max(N, 2), build_started_at: null },
+  };
+}
+
+async function answer(route, data) {
+  const request = route.request();
+  const url = new URL(request.url());
+  const send = (json, status = 200) => route.fulfill({ status, headers: cors, json });
+  if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: cors });
+  if (url.pathname.startsWith('/auth/')) return send(url.pathname.endsWith('/user') ? user : { external: { google: true } });
+  if (url.pathname.startsWith('/functions/')) return send({ state: 'building' });
+  const what = url.pathname.replace('/rest/v1/', '');
+  const body = request.postDataJSON?.() ?? null;
+  const one = (request.headers().accept ?? '').includes('pgrst.object');
+  if (what === 'rpc/use_level') data.score.active = body.wanted;
+  if (what === 'rpc/set_goal') data.score.goal = body.tasks;
+  if (what.startsWith('rpc/')) {
+    data.score.finished = data.tasks.filter((t) => t.status === 'completed').length;
+    return send(data.score);
+  }
+  if (what === 'categories') return send(data.cats);
+  if (what === 'days') return send([]);
+  if (what === 'level_state') {
+    if (request.method() === 'GET') return send(data.state ? [{ data: data.state }] : []);
+    data.state = body.data;
+    return send(null, 201);
+  }
+  if (what === 'tasks') {
+    const id = url.searchParams.get('id')?.replace('eq.', '');
+    if (request.method() === 'GET') return send(data.tasks);
+    if (request.method() === 'DELETE') { data.tasks = data.tasks.filter((t) => t.id !== id); return send(null, 200); }
+    let row = data.tasks.find((t) => t.id === (id ?? body.id));
+    if (!row) data.tasks.push(row = {});
+    Object.assign(row, body, { completed_at: body.status === 'completed' ? new Date().toISOString() : row.completed_at ?? null });
+    return send(one ? row : [row]);
+  }
+  return send({}, 404);
+}
+
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+if (shots) mkdirSync(shots, { recursive: true });
+
+async function visit(label, level, width, height) {
+  const phone = width < 700;
+  const data = standIn(level);
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone, serviceWorkers: 'block' });
+  const errors = [];
+  const strangers = [];
+  await context.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url.startsWith(`${supabase}/`)) return answer(route, data);
+    if (url === 'https://task-town.test/') return route.fulfill({ contentType: 'text/html', body: page$ });
+    if (url === 'https://task-town.test/levels.json') return route.fulfill({ json: [N] });
+    strangers.push(url);
+    return route.abort();
+  });
+  const key = `sb-${new URL(supabase).hostname.split('.')[0]}-auth-token`;
+  await context.addInitScript(([k, s]) => localStorage.setItem(k, s), [key, JSON.stringify(session)]);
+  const p = await context.newPage();
+  p.setDefaultTimeout(5000);
+  p.on('pageerror', (e) => errors.push(String(e)));
+  p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const picture = async (name) => { if (shots) await p.screenshot({ path: join(shots, `${label}-${name}.png`) }); };
+  const step = async (name, action) => {
+    try { check(`${label}: ${name}`, (await action()) !== false); }
+    catch (e) { check(`${label}: ${name}`, false, String(e).split('\n').slice(0, 6).join(' ')); await picture(`FAILED-${name.replace(/\W+/g, '-')}`); }
+  };
+  const column = (name) => p.getByRole('region', { name, exact: true });
+  const card = (title) => p.locator('[data-task]', { hasText: title });
+  const inside = (name, title) => column(name).locator('[data-task]', { hasText: title }).waitFor();
+
+  const columnsAreRight = async () => {
+    const seen = await p.locator('.board > *').evaluateAll((all) => all.map((el) => {
+      const h = el.querySelector('h2');
+      const name = [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+      h.scrollIntoView({ block: 'nearest', inline: 'center' });
+      const r = document.createRange();
+      r.selectNodeContents(h.firstChild);
+      const box = r.getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      const style = getComputedStyle(h);
+      const extra = ['::before', '::after'].some((x) => /[\p{L}\p{N}]/u.test(getComputedStyle(h, x).content.replace(/^(none|normal|url\(.*\))$/, '')));
+      return {
+        name, shown: h.innerText.split('\n')[0].trim(), size: parseFloat(style.fontSize), extra,
+        visible: h.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && box.width > 40 && h.contains(top),
+        left: el.getBoundingClientRect().left + document.querySelector('.board').scrollLeft,
+      };
+    }));
+    const text = JSON.stringify(seen);
+    if (seen.length !== 4) throw new Error(`expected 4 columns: ${text}`);
+    seen.forEach((c, i) => {
+      if (c.name !== NAMES[i] || c.shown !== NAMES[i] || !c.visible || c.extra || c.size < 14) throw new Error(`column ${i + 1} is wrong: ${text}`);
+      if (i && c.left <= seen[i - 1].left) throw new Error(`columns are out of order: ${text}`);
+    });
+    await p.locator('.board').evaluate((el) => { el.scrollLeft = 0; });
+    await p.evaluate(() => scrollTo(0, 0));
+  };
+
+  await p.goto('https://task-town.test/');
+  await step('the board opens', async () => { await p.locator('.board').waitFor(); await p.locator(`.app[data-level="${level}"]`).waitFor(); await p.waitForTimeout(700); });
+  await picture('1-board');
+  await step('the four columns are unchanged', columnsAreRight);
+  await step('no sideways scrolling', () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await step('the first column is not pushed off the screen', async () => {
+    const { y } = await column(NAMES[0]).boundingBox();
+    if (y > height * (phone ? 0.75 : 0.6)) throw new Error(`it starts at ${Math.round(y)} of ${height} px`);
+  });
+  await step('add a task', async () => { await p.getByLabel('New task').click(); await p.keyboard.type('Water the plants'); await p.keyboard.press('Enter'); await inside(NAMES[0], 'Water the plants'); });
+  await step('edit a task', async () => {
+    await p.getByRole('button', { name: 'Water the plants', exact: true }).click();
+    const d = p.getByRole('dialog');
+    await d.locator('.sizes').getByText('Large').click();
+    await d.getByLabel('Notes').fill('Balcony too');
+    await p.waitForTimeout(250);
+    await picture('2-edit');
+    await d.getByRole('button', { name: 'Done', exact: true }).click();
+    await card('Water the plants').locator('.tags').getByText('Large').waitFor();
+  });
+  await step('move a task with its menu', async () => { await p.getByLabel('Move "Water the plants" to').selectOption('in_progress'); await inside(NAMES[1], 'Water the plants'); });
+  if (!phone) {
+    await step('drag a task', async () => {
+      const a = await card('Book dentist').boundingBox();
+      const b = await column(NAMES[1]).boundingBox();
+      await p.mouse.move(a.x + 40, a.y + a.height - 8);
+      await p.mouse.down();
+      await p.mouse.move(a.x + 70, a.y + a.height, { steps: 4 });
+      await p.mouse.move(b.x + b.width / 2, b.y + 120, { steps: 12 });
+      await p.waitForTimeout(120);
+      await picture('3-drag');
+      await p.mouse.up();
+      await inside(NAMES[1], 'Book dentist');
+      await p.waitForTimeout(400);
+    });
+  }
+  await step('send back', async () => { await card('Course assignment').getByRole('button', { name: 'Send back' }).click(); await inside(NAMES[1], 'Course assignment'); });
+  await step('approve and celebrate', async () => {
+    await p.getByLabel('Move "Course assignment" to').selectOption('needs_approval');
+    await card('Course assignment').getByRole('button', { name: 'Approve' }).click();
+    await inside(NAMES[3], 'Course assignment');
+    await p.locator('.xp-bubble').waitFor();
+    await p.waitForTimeout(450);
+    await picture('4-finished');
+  });
+  await step('finish with the menu', async () => { await p.getByLabel('Move "Water the plants" to').selectOption('completed'); await inside(NAMES[3], 'Water the plants'); });
+  await step('goal and streak open', async () => {
+    await p.locator('.stat.goal').click(); await p.getByRole('dialog').getByRole('button', { name: 'Not now' }).click();
+    await p.locator('.stat.streak').click(); await p.waitForTimeout(250); await picture('5-streak'); await p.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  });
+  await step('the columns are still unchanged', columnsAreRight);
+  await step('everything was saved', () => {
+    const now = Object.fromEntries(data.tasks.map((t) => [t.title, t.status]));
+    return data.tasks.length === 6 && now['Water the plants'] === 'completed' && now['Course assignment'] === 'completed';
+  });
+  if (level !== 1) {
+    await step('go back to level 1', async () => {
+      await p.locator('button.level').click();
+      await p.getByRole('dialog').getByRole('listitem').filter({ hasText: 'Level 1:' }).getByRole('button', { name: 'Use' }).click();
+      await p.locator('.app[data-level="1"]').waitFor();
+      await p.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+      return (await p.locator('.scene, .overlay').count()) === 0;
+    });
+  }
+  check(`${label}: no errors`, errors.length === 0, errors.slice(0, 3).join(' | '));
+  check(`${label}: no outside requests`, strangers.length === 0, strangers.slice(0, 3).join(', '));
+  await context.close();
+}
+
+await Promise.all([
+  visit('computer', N, 1360, 820), visit('phone', N, 390, 800), visit('small-phone', N, 320, 640),
+  visit('level-1-computer', 1, 1360, 820), visit('level-1-phone', 1, 390, 800),
+]);
+await browser.close();
+stopIfBroken();
+console.log(`\nLevel ${N} may be published.`);
