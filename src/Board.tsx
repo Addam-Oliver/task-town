@@ -1,0 +1,220 @@
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  DndContext, DragOverlay, MouseSensor, TouchSensor, closestCorners, useDroppable, useSensor, useSensors,
+  type DragEndEvent, type DragOverEvent, type DragStartEvent,
+} from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { COLUMNS, type Status } from './columns';
+import { between, inColumn } from './logic';
+import type { User } from '@supabase/supabase-js';
+import { continueWithGoogle, onWeb, supabase } from './supabase';
+import { useBoard, type BoardData } from './useBoard';
+import { Card } from './Card';
+import { TaskDialog } from './TaskDialog';
+import { Categories } from './Categories';
+import type { Category, Task } from './types';
+
+export function Board({ user }: { user: User }) {
+  const board = useBoard();
+  const { tasks, categories } = board;
+  const [filter, setFilter] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [dragging, setDragging] = useState<Task | null>(null);
+  const before = useRef<Task[]>([]);
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+  );
+
+  const activeFilter = categories.some((c) => c.id === filter) ? filter : null;
+  const visible = useMemo(
+    () => (activeFilter ? tasks.filter((t) => t.category_id === activeFilter) : tasks),
+    [tasks, activeFilter],
+  );
+  const open = tasks.find((t) => t.id === openId);
+
+  function onDragStart({ active }: DragStartEvent) {
+    before.current = tasks;
+    setDragging(tasks.find((t) => t.id === active.id) ?? null);
+  }
+
+  /** Works out where the card would land: which column, and between which neighbours. */
+  function place(event: DragOverEvent | DragEndEvent): Task | null {
+    const { active, over } = event;
+    const task = tasks.find((t) => t.id === active.id);
+    if (!task || !over) return null;
+    const overColumn = COLUMNS.find((c) => c.id === over.id);
+    const overTask = tasks.find((t) => t.id === over.id);
+    if (overTask?.id === task.id) return task;
+    const status: Status = overColumn?.id ?? overTask!.status;
+    const others = inColumn(visible, status).filter((t) => t.id !== task.id);
+    if (!overTask) {
+      return task.status === status ? task : { ...task, status, position: between(others.at(-1)) };
+    }
+    const index = others.findIndex((t) => t.id === overTask.id);
+    const top = active.rect.current.translated?.top ?? 0;
+    const below = task.status === status
+      ? task.position < overTask.position
+      : top > over.rect.top + over.rect.height / 2;
+    const at = below ? index + 1 : index;
+    return { ...task, status, position: between(others[at - 1], others[at]) };
+  }
+
+  function onDragOver(event: DragOverEvent) {
+    const next = place(event);
+    const current = tasks.find((t) => t.id === event.active.id);
+    if (next && current && next.status !== current.status) {
+      board.preview(tasks.map((t) => (t.id === next.id ? next : t)));
+    }
+  }
+
+  function onDragEnd(event: DragEndEvent) {
+    const next = place(event);
+    const original = before.current.find((t) => t.id === event.active.id);
+    setDragging(null);
+    if (!next || !original) return board.preview(before.current);
+    if (next.status !== original.status || next.position !== original.position) {
+      board.update(next.id, { status: next.status, position: next.position });
+    }
+  }
+
+  function download() {
+    const content = JSON.stringify({ app: 'Task Town', saved_at: new Date().toISOString(), categories, tasks }, null, 2);
+    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `task-town-${new Date().toLocaleDateString('sv')}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  if (board.state === 'loading') return <p className="center">Opening your board...</p>;
+  if (board.state === 'failed') {
+    return (
+      <div className="center">
+        <p>Your tasks could not be loaded. They are safe. Check your connection and try again.</p>
+        <button className="primary" onClick={board.load}>Try again</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="app">
+      <header>
+        <h1>Task Town</h1>
+        <nav className="filters" aria-label="Filter by category">
+          {categories.length > 0 && (
+            <button className="chip" aria-pressed={!activeFilter} onClick={() => setFilter(null)}>All</button>
+          )}
+          {categories.map((c) => (
+            <button key={c.id} className="chip" aria-pressed={activeFilter === c.id}
+              onClick={() => setFilter(activeFilter === c.id ? null : c.id)}>
+              <i style={{ background: c.color }} /><span dir="auto">{c.name}</span>
+            </button>
+          ))}
+          <button className="chip dashed" onClick={() => setManaging(true)}>
+            {categories.length ? 'Edit categories' : 'Add categories'}
+          </button>
+        </nav>
+        <span className="saved" role="status">{board.saving ? 'Saving...' : 'Saved'}</span>
+        <button className="quiet" onClick={download}>Download my data</button>
+        <span className="who" title={user.email}>{user.email}</span>
+        {onWeb && user.app_metadata.providers?.includes('google') && (
+          <button className="quiet" onClick={() => continueWithGoogle()}>Switch account</button>
+        )}
+        <button className="quiet" onClick={() => supabase.auth.signOut({ scope: 'local' })}>Log out</button>
+      </header>
+
+      <DndContext sensors={sensors} collisionDetection={closestCorners}
+        onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}
+        onDragCancel={() => { setDragging(null); board.preview(before.current); }}>
+        <main className="board">
+          {COLUMNS.map((column) => (
+            <Column key={column.id} {...column} tasks={inColumn(visible, column.id)} categories={categories}
+              board={board} filter={activeFilter} onOpen={setOpenId} />
+          ))}
+        </main>
+        <DragOverlay>
+          {dragging && <Card task={dragging} category={categories.find((c) => c.id === dragging.category_id)} lifted />}
+        </DragOverlay>
+      </DndContext>
+
+      {open && (
+        <TaskDialog key={open.id} task={open} categories={categories} onClose={() => setOpenId(null)}
+          onChange={(patch) => board.update(open.id, patch)}
+          onDelete={() => { setOpenId(null); board.remove(open); }} />
+      )}
+      {managing && <Categories board={board} onClose={() => setManaging(false)} />}
+      {board.notice && (
+        <div className="toast" role="status">
+          <span dir="auto">{board.notice.text}</span>
+          {board.notice.action && <button onClick={board.notice.action.run}>{board.notice.action.label}</button>}
+          <button aria-label="Close message" onClick={() => board.setNotice(null)}>✕</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const EMPTY: Record<Status, string> = {
+  not_started: 'Nothing waiting. Add your next task above.',
+  in_progress: 'Drag a task here when you start it.',
+  needs_approval: 'Work that is ready for your own final check goes here.',
+  completed: 'Finished tasks land here.',
+};
+
+type ColumnProps = {
+  id: Status; name: string; tasks: Task[]; categories: Category[]; board: BoardData;
+  filter: string | null; onOpen: (id: string) => void;
+};
+
+function Column({ id, name, tasks, categories, board, filter, onOpen }: ColumnProps) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <section ref={setNodeRef} className={`column ${id}${isOver ? ' over' : ''}`} aria-label={name}>
+      <h2>{name}<span>{tasks.length}</span></h2>
+      {id === 'not_started' && <QuickAdd onAdd={(title) => board.add(title, filter)} />}
+      <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+        <ul>
+          {tasks.map((task) => (
+            <SortableCard key={task.id} task={task} category={categories.find((c) => c.id === task.category_id)}
+              onOpen={() => onOpen(task.id)} onMove={(status) => board.move(task.id, status)} />
+          ))}
+        </ul>
+      </SortableContext>
+      {tasks.length === 0 && <p className="empty">{filter ? 'No tasks in this category.' : EMPTY[id]}</p>}
+    </section>
+  );
+}
+
+function QuickAdd({ onAdd }: { onAdd: (title: string) => void }) {
+  const [title, setTitle] = useState('');
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    onAdd(title.trim());
+    setTitle('');
+  }
+  return (
+    <form className="add" onSubmit={submit}>
+      <input aria-label="New task" placeholder="Add a task, press Enter" dir="auto" maxLength={300}
+        value={title} onChange={(e) => setTitle(e.target.value)} />
+      <button aria-label="Add task">+</button>
+    </form>
+  );
+}
+
+type SortableProps = { task: Task; category?: Category; onOpen: () => void; onMove: (s: Status) => void };
+
+function SortableCard(props: SortableProps) {
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: props.task.id });
+  return (
+    <li ref={setNodeRef} {...listeners} className={isDragging ? 'ghost' : undefined}
+      style={{ transform: CSS.Translate.toString(transform), transition }}>
+      <Card {...props} />
+    </li>
+  );
+}
