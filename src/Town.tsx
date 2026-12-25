@@ -159,8 +159,8 @@ function when({ finished }: Building, { time_zone: timeZone }: Progress, style: 
 }
 
 /** The finished task behind a building. */
-export function BuildingDialog({ building: b, category, progress, onEdit, onClose }: {
-  building: Building; category?: Category; progress: Progress; onEdit: () => void; onClose: () => void;
+export function BuildingDialog({ building: b, category, progress, xp, onEdit, onClose }: {
+  building: Building; category?: Category; progress: Progress; xp?: number; onEdit: () => void; onClose: () => void;
 }) {
   const task = b.task;
   return (
@@ -170,7 +170,7 @@ export function BuildingDialog({ building: b, category, progress, onEdit, onClos
         <h2 dir="auto">{titleOf(b)}</h2>
         <p>Finished on {when(b, progress, 'long')}</p>
         <div className="tags">
-          <span>{SIZES[b.size]}</span><span className="earned">+{XP[b.size]} XP</span>
+          <span>{SIZES[b.size]}</span><span className={xp === 0 ? 'earned none' : 'earned'}>{xp === 0 ? '0 XP' : `+${XP[b.size]} XP`}</span>
           {category && <span className="cat"><i style={{ background: category.color }} /><b dir="auto">{category.name}</b></span>}
         </div>
       </div>

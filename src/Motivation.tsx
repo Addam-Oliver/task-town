@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog } from './Dialog';
 import { celebrateBig } from './celebrate';
+import { StrikeDialog } from './FairPlay';
+import { STRIKES } from './fair';
 import { LevelsDialog, waitingText } from './LevelUp';
 import type { LevelsData } from './useLevels';
 import { goalReached, levelCost, MAX_FREEZES, news, plural, xpInLevel, type Progress } from './progress';
@@ -17,7 +19,7 @@ export function Stats({ data, levels }: { data: ProgressData; levels: LevelsData
   return (
     <>
       <button className="level" title="See your levels" onClick={() => setChoosing(true)}>
-        <span className="level-text"><b>Level {p.level}</b><span>{have.toLocaleString('en')} of {need.toLocaleString('en')} XP</span></span>
+        <span className="level-text"><b>Level {p.level}</b><span>{p.xp_blocked_at ? 'XP is blocked' : `${have.toLocaleString('en')} of ${need.toLocaleString('en')} XP`}</span></span>
         <span className="bar" role="progressbar" aria-label={`XP toward level ${p.level + 1}`}
           aria-valuenow={have} aria-valuemin={0} aria-valuemax={need}>
           <i style={{ width: `${Math.min(100, (have / need) * 100)}%` }} />
@@ -38,6 +40,7 @@ export function Stats({ data, levels }: { data: ProgressData; levels: LevelsData
       </div>
       {choosing && <LevelsDialog p={p} data={levels} onClose={() => setChoosing(false)} />}
       {explaining && <StreakDialog p={p} data={data} onClose={() => setExplaining(false)} />}
+      {data.struck && <StrikeDialog p={p} strikes={data.struck} onClose={data.closeStruck} />}
       {data.greeting && <GoalDialog p={p} data={data} />}
       {data.party?.level && <LevelDialog p={p} data={data} levels={levels} level={data.party.level} />}
       {data.party?.goal && !data.party.level && <GoalBanner p={p} onEnd={data.endParty} />}
@@ -51,7 +54,7 @@ function hello() {
 }
 
 function GoalDialog({ p, data }: { p: Progress; data: ProgressData }) {
-  const lowest = p.finished > 0 ? (p.goal ?? 1) : 1;
+  const lowest = p.finished > 0 && !p.is_head ? (p.goal ?? 1) : 1;
   const [goal, setGoal] = useState(String(p.goal ?? Math.max(3, lowest)));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,7 +88,7 @@ function GoalDialog({ p, data }: { p: Progress; data: ProgressData }) {
           <input type="number" inputMode="numeric" min={lowest} max={99} value={goal}
             onChange={(e) => { setGoal(e.target.value); setError(''); }} />
         </label>
-        {p.finished > 0 && (
+        {p.finished > 0 && !p.is_head && (
           <p className="hint">You already finished {plural(p.finished, 'task')} today, so the goal can only go up. Your streak then needs the new goal.</p>
         )}
         {error && <p className="error" role="alert">{error}</p>}
@@ -108,6 +111,7 @@ function StreakDialog({ p, data, onClose }: { p: Progress; data: ProgressData; o
         <li>If you miss a day with no freezes left, the streak starts again and you get 2 new freezes.</li>
         <li>Each new level gives you 1 freeze, up to {MAX_FREEZES}.</li>
         <li>Small tasks give 10 XP, medium 25 and large 50.</li>
+        {!p.is_head && <li>XP is for real work. A task gives none if you finish it within 10 minutes of making it, repeat it over and over, or type random letters. {STRIKES} of those in 7 days block your XP.</li>}
       </ul>
       <p className="hint">Your day ends at midnight, {p.time_zone.replaceAll('_', ' ')} time.</p>
       {p.time_zone !== deviceTimeZone && (

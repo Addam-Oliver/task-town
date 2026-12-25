@@ -20,6 +20,8 @@ import { Stats } from './Motivation';
 import { useLevels } from './useLevels';
 import { LEVELS } from './levels';
 import { LevelBanner, WelcomeDialog } from './LevelUp';
+import { BlockedBanner } from './FairPlay';
+import { PeopleDialog } from './People';
 import { ActiveLevel, LevelLook, LevelOverlay, safeMode } from './LevelParts';
 import { BuildingDialog, Tabs, TownBand, TownPage } from './Town';
 import { buildTown, weekBegan } from './town';
@@ -67,6 +69,7 @@ export function Board({ user }: { user: User }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
   const [todayOpen, setTodayOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [dragging, setDragging] = useState<Task | null>(null);
   const before = useRef<Task[]>([]);
 
@@ -89,7 +92,10 @@ export function Board({ user }: { user: User }) {
     [onBoard, activeFilter],
   );
   const newest = progress?.unlocked ?? 1;
-  const town = useMemo(() => buildTown(tasks, board.rewards, newest), [tasks, board.rewards, newest]);
+  /** Finished tasks that gave no XP: those with a strike, and those that only count as finished. */
+  const strikes = useMemo(() => new Set([...board.noXp, ...(progress?.strikes ?? []).map((s) => s.task_id)]), [board.noXp, progress?.strikes]);
+  const without = useMemo(() => new Set([...strikes, ...board.rewards.filter((r) => r.xp === 0).map((r) => r.task_id)]), [strikes, board.rewards]);
+  const town = useMemo(() => buildTown(tasks, board.rewards, newest, strikes), [tasks, board.rewards, newest, strikes]);
   const { inTown, visit, leave } = useTownPage();
   const [visitId, setVisitId] = useState<string | null>(null);
   const visited = town.find((b) => b.id === visitId);
@@ -152,7 +158,7 @@ export function Board({ user }: { user: User }) {
   }
 
   function finished(task: Task) {
-    celebrateTask(task.id, XP[task.size]);
+    celebrateTask(task.id, progress?.xp_blocked_at ? 0 : XP[task.size]);
     setAdded((n) => n + 1);
     try { look?.onFinish?.(task); } catch (e) { console.error(e); }
     if (task.repeats && task.due_date) {
@@ -223,12 +229,22 @@ export function Board({ user }: { user: User }) {
           {sound ? 'Sound on' : 'Sound off'}
         </button>
         <button className="quiet" onClick={download}>Download my data</button>
+        {progress?.is_head && (
+          <button className="quiet" onClick={() => setPeopleOpen(true)}>People{progress.reports ? <b className="badge" aria-label={`, ${progress.reports} blocked`}>{progress.reports}</b> : null}</button>
+        )}
         <span className="who" title={user.email}>{user.email}</span>
         {onWeb && user.app_metadata.providers?.includes('google') && (
           <button className="quiet" onClick={() => continueWithGoogle()}>Switch account</button>
         )}
         <button className="quiet" onClick={() => supabase.auth.signOut({ scope: 'local' })}>Log out</button>
       </header>
+      <BlockedBanner p={progress} />
+      {progress?.is_head && !!progress.reports && (
+        <div className="level-banner blocked" role="status">
+          <p>{progress.reports === 1 ? "Somebody's XP is blocked." : `The XP of ${progress.reports} people is blocked.`} Some of their tasks looked made up only for points.</p>
+          <button className="primary" onClick={() => setPeopleOpen(true)}>See who</button>
+        </div>
+      )}
       <LevelBanner data={levels} />
       {levels.opened !== null && <WelcomeDialog level={levels.opened} onClose={levels.closeOpened} />}
       <LevelLook />
@@ -245,7 +261,7 @@ export function Board({ user }: { user: User }) {
         <main className="board" hidden={inTown}>
           {COLUMNS.map((column) => (
             <Column key={column.id} {...column} tasks={inColumn(visible, column.id)} categories={categories}
-              board={board} filter={activeFilter} onOpen={setOpenId} onMove={move}
+              board={board} without={without} filter={activeFilter} onOpen={setOpenId} onMove={move}
               older={column.id === 'completed' ? tasks.length - onBoard.length : 0} onTown={goToTown} />
           ))}
         </main>
@@ -257,7 +273,7 @@ export function Board({ user }: { user: User }) {
       <Tabs inTown={inTown} added={added} onBoard={leave} onTown={goToTown} />
 
       {visited && progress && (
-        <BuildingDialog building={visited} category={categories.find((c) => c.id === visited.task?.category_id)} progress={progress}
+        <BuildingDialog building={visited} category={categories.find((c) => c.id === visited.task?.category_id)} progress={progress} xp={without.has(visited.id) ? 0 : undefined}
           onEdit={() => { setVisitId(null); setOpenId(visited.id); }} onClose={() => setVisitId(null)} />
       )}
       {open && (
@@ -268,6 +284,7 @@ export function Board({ user }: { user: User }) {
       {todayOpen && !open && (
         <TodayDialog tasks={tasks} categories={categories} onOpen={setOpenId} onMove={move} onClose={() => setTodayOpen(false)} />
       )}
+      {peopleOpen && <PeopleDialog news={progress?.reports ?? 0} onChanged={score.refresh} onClose={() => setPeopleOpen(false)} />}
       {managing && <Categories board={board} onClose={() => setManaging(false)} />}
       {board.notice && (
         <div className="toast" role="status">
@@ -290,12 +307,12 @@ const EMPTY: Record<Status, string> = {
 };
 
 type ColumnProps = {
-  id: Status; name: string; tasks: Task[]; categories: Category[]; board: BoardData;
+  id: Status; name: string; tasks: Task[]; categories: Category[]; board: BoardData; without: ReadonlySet<string>;
   filter: string | null; onOpen: (id: string) => void; onMove: (task: Task, status: Status) => void;
   older: number; onTown: () => void;
 };
 
-function Column({ id, name, tasks, categories, board, filter, onOpen, onMove, older, onTown }: ColumnProps) {
+function Column({ id, name, tasks, categories, board, without, filter, onOpen, onMove, older, onTown }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <section ref={setNodeRef} className={`column ${id}${isOver ? ' over' : ''}`} aria-label={name}>
@@ -304,7 +321,7 @@ function Column({ id, name, tasks, categories, board, filter, onOpen, onMove, ol
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <ul>
           {tasks.map((task) => (
-            <SortableCard key={task.id} task={task} category={categories.find((c) => c.id === task.category_id)}
+            <SortableCard key={task.id} task={task} xp={without.has(task.id) ? 0 : undefined} category={categories.find((c) => c.id === task.category_id)}
               onOpen={() => onOpen(task.id)} onMove={(status) => onMove(task, status)} />
           ))}
         </ul>
@@ -334,7 +351,7 @@ function QuickAdd({ onAdd }: { onAdd: (title: string) => void }) {
   );
 }
 
-type SortableProps = { task: Task; category?: Category; onOpen: () => void; onMove: (s: Status) => void };
+type SortableProps = { task: Task; category?: Category; xp?: number; onOpen: () => void; onMove: (s: Status) => void };
 
 function SortableCard(props: SortableProps) {
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: props.task.id });

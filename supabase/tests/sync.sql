@@ -6,6 +6,9 @@ end $$;
 insert into private.approved_emails values ('a@test.dev'), ('b@test.dev');
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.dev'), ('00000000-0000-0000-0000-00000000000b', 'b@test.dev');
+-- These tests finish many tasks at once. Fair play has its own tests (fair_play.sql), so it is off here.
+create or replace function private.suspicions(t public.tasks, tz text) returns table (reason text, related uuid[])
+language sql stable as $$ select null::text, null::uuid[] where false $$;
 create function public.expect(what text, got anyelement, want anyelement) returns void language plpgsql as $$
 begin
   if got is distinct from want then raise exception 'FAIL %: got %, expected %', what, got, want; end if;

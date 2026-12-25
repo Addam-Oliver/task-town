@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { newStrikes, type Strike } from './fair';
 import { dayIn, news, toCelebrate, type Party, type Progress } from './progress';
 
 export const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -8,6 +9,7 @@ export const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function useProgress(userId: string) {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [party, setParty] = useState<Party | null>(null);
+  const [struck, setStruck] = useState<Strike[] | null>(null);
   const [greeting, setGreeting] = useState(false);
   const latest = useRef<Progress | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -23,8 +25,10 @@ export function useProgress(userId: string) {
       if (error || !data) return null;
       const next = data as Progress;
       const found = latest.current && toCelebrate(latest.current, next);
+      const strikes = latest.current ? newStrikes(latest.current.strikes ?? [], next.strikes ?? []) : [];
       latest.current = next;
       setProgress(next);
+      if (strikes.length && !next.is_head) setStruck(strikes);
       if (why === 'elsewhere') {
         if (found) seenQuietly.current = { party: found, at: Date.now() };
         return next;
@@ -96,9 +100,10 @@ export function useProgress(userId: string) {
   const useLevel = useCallback(async (wanted: number) => (await ask('use_level', { wanted })) !== null, [ask]);
 
   return {
-    progress, party, greeting, refresh, refreshAfterMine, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,
+    progress, party, struck, greeting, refresh, refreshAfterMine, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,
     openGoal: useCallback(() => setGreeting(true), []), closeGreeting,
     endParty: useCallback(() => setParty(null), []),
+    closeStruck: useCallback(() => setStruck(null), []),
   };
 }
 

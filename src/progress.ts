@@ -1,4 +1,5 @@
 import type { Size } from './types';
+import type { Strike } from './fair';
 
 /** The score as the database reports it (see supabase/migrations/0003_motivation.sql). */
 export type Progress = {
@@ -19,6 +20,12 @@ export type Progress = {
   unlocked: number;
   /** When Claude Code started on the next level, if you reached one that you have not opened. */
   build_started_at: string | null;
+  /** Set while XP is blocked, and the strikes that count now, newest first. */
+  xp_blocked_at?: string | null;
+  strikes?: Strike[];
+  /** The head account sees everybody, and how many blocked people wait for an answer. */
+  is_head?: boolean;
+  reports?: number;
 };
 
 export const XP: Record<Size, number> = { small: 10, medium: 25, large: 50 };

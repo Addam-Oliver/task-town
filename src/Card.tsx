@@ -11,10 +11,12 @@ type Props = {
   task: Task; category?: Category; lifted?: boolean;
   /** Outside the board, the card says which column it is in. */
   showColumn?: boolean;
+  /** What a finished task really gave. Without it, the normal XP of its size. */
+  xp?: number;
   onOpen?: () => void; onMove?: (status: Status) => void;
 };
 
-export function Card({ task, category, lifted, showColumn, onOpen, onMove }: Props) {
+export function Card({ task, category, lifted, showColumn, xp, onOpen, onMove }: Props) {
   const due = task.due_date && task.status !== 'completed' ? describeDue(task.due_date, task.due_time) : null;
   const done = task.checklist.filter((s) => s.done).length;
   return (
@@ -32,7 +34,7 @@ export function Card({ task, category, lifted, showColumn, onOpen, onMove }: Pro
       <div className="tags">
         {showColumn && <span className={`at-${task.status}`}>{COLUMNS.find((c) => c.id === task.status)!.name}</span>}
         <span>{SIZES[task.size]}</span>
-        {task.status === 'completed' && <span className="earned">+{XP[task.size]} XP</span>}
+        {task.status === 'completed' && <span className={xp === 0 ? 'earned none' : 'earned'}>{xp === 0 ? '0 XP' : `+${XP[task.size]} XP`}</span>}
         {category && <span className="cat" style={{ background: `${category.color}38` }}><i style={{ background: category.color }} /><b dir="auto">{category.name}</b></span>}
         {due && <span className={`due ${due.urgency}`}>{due.label}</span>}
         {task.repeats && task.status !== 'completed' && <span className="repeats">{repeatLabel(task.repeats)}</span>}

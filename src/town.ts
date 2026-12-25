@@ -33,8 +33,9 @@ export function seedOf(id: string): number {
 
 const sizeOf = (xp: number): Size => (xp <= 10 ? 'small' : xp <= 25 ? 'medium' : 'large');
 
-/** Every finished task as a building, oldest first. A task that was just finished is there at once. */
-export function buildTown(tasks: readonly Task[], rewards: readonly Reward[], newest: number): Building[] {
+/** Every finished task as a building, oldest first. A task that was just finished is there at once.
+ *  Tasks that were made up only for points (`noXp`) build nothing. */
+export function buildTown(tasks: readonly Task[], rewards: readonly Reward[], newest: number, noXp: ReadonlySet<string> = new Set()): Building[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const known = new Set(rewards.map((r) => r.task_id));
   const make = (id: string, size: Size, neighborhood: number, finished: string | null, task?: Task): Building => {
@@ -47,7 +48,7 @@ export function buildTown(tasks: readonly Task[], rewards: readonly Reward[], ne
       if (task && task.status !== 'completed') return []; // just undone
       return [make(r.task_id, task?.size ?? sizeOf(r.xp), r.neighborhood, r.placed_at, task)];
     }),
-    ...tasks.filter((t) => t.status === 'completed' && !known.has(t.id))
+    ...tasks.filter((t) => t.status === 'completed' && !known.has(t.id) && !noXp.has(t.id))
       .map((t) => make(t.id, t.size, newest, t.completed_at, t)),
   ].sort((a, b) => (a.finished === null ? 1 : 0) - (b.finished === null ? 1 : 0)
     || Date.parse(a.finished ?? '') - Date.parse(b.finished ?? '') || a.id.localeCompare(b.id));

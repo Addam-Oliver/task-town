@@ -126,6 +126,7 @@ async function answer(route, data) {
   if (what === 'categories') return send(data.cats);
   if (what === 'days') return send([]);
   if (what === 'rewards') return send(data.rewards);
+  if (what === 'strikes') return send([]);
   if (what === 'level_state') {
     if (request.method() === 'GET') return send(data.state ? [{ data: data.state }] : []);
     data.state = body.data;

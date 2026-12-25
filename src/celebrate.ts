@@ -99,7 +99,7 @@ export function celebrateTask(id: string, xp: number) {
     confetti(x, y, 36);
     const bubble = document.createElement('div');
     bubble.className = 'xp-bubble';
-    bubble.textContent = `+${xp} XP`;
+    bubble.textContent = xp ? `+${xp} XP` : 'Done!'; // no XP while it is blocked
     bubble.style.left = `${x}px`;
     bubble.style.top = `${y}px`;
     bubble.popover = 'manual';
