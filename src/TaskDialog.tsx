@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog } from './Dialog';
 import { dateOf, explainDue, longDay, nextDayFor } from './logic';
-import { everyMonth, everyWeek, EVERY_DAY, hasDay, kindOf, nextDue, toggleDay, WEEKDAYS, weekdayOf, type Kind } from './repeat';
+import { everyMonth, everyWeek, EVERY_DAY, hasDay, kindOf, moveTo, nextDue, toggleDay, WEEKDAYS, weekdayOf, type Kind } from './repeat';
 import type { Patch } from './useBoard';
 import { XP } from './progress';
 import { duration } from './recap';
@@ -86,11 +86,7 @@ export function TaskDialog({ task, categories, weekStart, onChange, onDelete, on
 
   function changeDay(date: string) {
     if (!date) return onChange({ due_date: null, due_time: null, repeats: null });
-    onChange({
-      due_date: date,
-      ...(repeat === 'week' && { repeats: everyWeek(date) }),
-      ...(repeat === 'month' && { repeats: everyMonth(date) }),
-    });
+    onChange(choosingDays ? { due_date: date } : moveTo(finished ? null : task.repeats, date));
   }
   function changeRepeat(kind: Kind) {
     setChoosingDays(kind === 'days');

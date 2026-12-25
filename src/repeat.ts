@@ -48,6 +48,22 @@ export function nextDue(rule: string, due: string, today: string): string {
   }
 }
 
+/** What changes when a task goes to another day. "Every Monday" follows along to the new weekday. */
+export function moveTo(rule: string | null, date: string): { due_date: string; repeats?: string } {
+  const kind = kindOf(rule);
+  return { due_date: date, ...(kind === 'week' && { repeats: everyWeek(date) }), ...(kind === 'month' && { repeats: everyMonth(date) }) };
+}
+
+/** The later days on which a repeating task comes back, within a stretch of days. */
+export function comesBack(rule: string, due: string, from: string, to: string): string[] {
+  const days: string[] = [];
+  const before = toDate(from);
+  before.setDate(before.getDate() - 1);
+  let day = due > dateOf(before) ? due : dateOf(before);
+  while ((day = nextDue(rule, day, day)) <= to) days.push(day);
+  return days;
+}
+
 /** Short, for on a card. */
 export function repeatLabel(rule: string): string {
   const kind = kindOf(rule);

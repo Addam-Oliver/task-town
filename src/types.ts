@@ -26,3 +26,6 @@ export type Task = {
 };
 
 export type Category = { id: string; name: string; color: string };
+
+/** A saved list, such as "Packing". Every item is one line of text. */
+export type List = { id: string; name: string; items: string[] };

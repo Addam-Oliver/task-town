@@ -56,7 +56,7 @@ type Shared = { town: Building[]; categories: Category[]; onOpen: (id: string) =
 const useColors = (categories: Category[]) => useMemo(() => new Map(categories.map((c) => [c.id, c.color])), [categories]);
 
 /** The newest part of the town, above the board. Only on a computer. */
-export function TownBand({ town, categories, onOpen, newest, onVisit, onProgress }: Shared & { newest: number; onVisit: () => void; onProgress: () => void }) {
+export function TownBand({ town, categories, onOpen, newest, onGo }: Shared & { newest: number; onGo: (page: Page) => void }) {
   const [ref, width] = useWidth();
   const colors = useColors(categories);
   const here = useMemo(() => town.filter((b) => b.neighborhood === newest), [town, newest]);
@@ -80,8 +80,9 @@ export function TownBand({ town, categories, onOpen, newest, onVisit, onProgress
       </div>
       <div className="middle" ref={ref} />
       <div className="ways">
-        <button className="secondary" onClick={onVisit}>See the whole town</button>
-        <button className="secondary" onClick={onProgress}>My progress</button>
+        <button className="secondary" onClick={() => onGo('calendar')}>Calendar</button>
+        <button className="secondary" onClick={() => onGo('progress')}>My progress</button>
+        <button className="secondary wide" onClick={() => onGo('town')}>See the whole town</button>
       </div>
       <Street neighborhood={newest} buildings={shown} colors={colors} onOpen={onOpen} fresh={fresh} />
     </section>
@@ -193,14 +194,17 @@ export function BuildingDialog({ building: b, category, progress, xp, onEdit, on
   );
 }
 
-/** The two pages on a phone. */
-export type Page = 'board' | 'town' | 'progress';
+/** The pages on a phone. */
+export type Page = 'board' | 'calendar' | 'town' | 'progress';
 export function Tabs({ page, added, onGo }: { page: Page; added: number; onGo: (page: Page) => void }) {
   const tab = (to: Page) => ({ 'aria-current': page === to ? 'page' as const : undefined, onClick: () => onGo(to) });
   return (
     <nav className="tabs" aria-label="Pages">
       <button {...tab('board')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h4v16H3zM10 4h4v11h-4zM17 4h4v7h-4z" fill="currentColor" /></svg>Board
+      </button>
+      <button {...tab('calendar')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h3v2h4V2h3v2h4v17H3V4h4zM6 10v8h12v-8zm2 2h3v3H8z" fill="currentColor" fillRule="evenodd" /></svg>Calendar
       </button>
       <button {...tab('town')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 9 5l7 7v8h-5v-5H7v5H2zM18 20V9l-4-4 2-2 6 6v11z" fill="currentColor" /></svg>Town

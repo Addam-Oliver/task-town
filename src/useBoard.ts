@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 import { landingPosition } from './logic';
 import type { Status } from './columns';
 import type { Reward } from './town';
-import type { Category, Step, Task } from './types';
+import type { Category, List, Step, Task } from './types';
 
 const TASK_FIELDS =
   'id,title,size,due_date,due_time,repeats,previous_id,category_id,notes,checklist,status,position,completed_at,created_at,focus_seconds';
@@ -41,6 +41,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [noXp, setNoXp] = useState<string[]>([]);
+  const [lists, setLists] = useState<List[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [saving, setSaving] = useState(0);
@@ -159,11 +160,12 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     due.current.board = false;
     loading.current = true;
     const startedAt = edits.current;
-    const [t, r, c, n] = await Promise.all([
+    const [t, r, c, n, l] = await Promise.all([
       everything<Task>((from, to) => supabase.from('tasks').select(TASK_FIELDS).order('id').range(from, to).overrideTypes<Task[], { merge: false }>()),
       everything<Reward>((from, to) => supabase.from('rewards').select('task_id,xp,neighborhood,placed_at').order('task_id').range(from, to)),
       supabase.from('categories').select('id,name,color').order('created_at'),
       everything<{ task_id: string }>((from, to) => supabase.from('strikes').select('task_id').order('task_id').range(from, to)),
+      supabase.from('lists').select('id,name,items').order('created_at'),
     ]);
     loading.current = false;
     if (!t || !r || !n || c.error) {
@@ -178,6 +180,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
       setRewards(r);
       setNoXp(n.map((s) => s.task_id));
       setCategories(c.data);
+      if (l.data) setLists(l.data);
     } else {
       due.current.board = true;
     }
@@ -247,12 +250,12 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     void flush(task.id);
   }, [flush, show]);
 
-  const add = useCallback((title: string, categoryId: string | null) => {
+  const add = useCallback((task: Pick<Task, 'title'> & Partial<Task>) => {
     insert({
-      id: crypto.randomUUID(), title, size: 'medium', due_date: null, due_time: null, repeats: null, previous_id: null, category_id: categoryId,
+      id: crypto.randomUUID(), size: 'medium', due_date: null, due_time: null, repeats: null, previous_id: null, category_id: null,
       notes: '', checklist: [], status: 'not_started',
       position: landingPosition(latest.current, 'not_started'),
-      completed_at: null, focus_seconds: 0, created_at: new Date().toISOString(),
+      completed_at: null, focus_seconds: 0, created_at: new Date().toISOString(), ...task,
     });
   }, [insert]);
 
@@ -320,9 +323,30 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     show(latest.current.map((t) => (t.category_id === id ? { ...t, category_id: null } : t)));
   }, [show, track]);
 
+  /** Resolves to false when it could not be saved. */
+  const saveList = useCallback(async (list: List) => {
+    track(1);
+    const { error } = await supabase.from('lists').upsert(list);
+    track(-1);
+    if (error) return false;
+    edits.current++;
+    setLists((all) => (all.some((l) => l.id === list.id) ? all.map((l) => (l.id === list.id ? list : l)) : [...all, list]));
+    return true;
+  }, [track]);
+
+  const removeList = useCallback(async (id: string) => {
+    track(1);
+    const { error } = await supabase.from('lists').delete().eq('id', id);
+    track(-1);
+    if (error) return false;
+    edits.current++;
+    setLists((all) => all.filter((l) => l.id !== id));
+    return true;
+  }, [track]);
+
   return {
-    tasks, categories, rewards, noXp, state, notice, setNotice, saving: saving > 0, failing,
-    load, changed, hold, add, update, preview, move, saved, remove, saveCategory, removeCategory,
+    tasks, categories, lists, rewards, noXp, state, notice, setNotice, saving: saving > 0, failing,
+    load, changed, hold, add, update, preview, move, saved, remove, saveCategory, removeCategory, saveList, removeList,
   };
 }
 

@@ -88,7 +88,7 @@ function standIn(active) {
   const rewards = old.map((t, i) => ({ task_id: t.id, xp: { small: 10, medium: 25, large: 50 }[t.size], neighborhood: i < 14 || N < 2 ? 1 : N, placed_at: t.completed_at }));
   const cats = [{ id: 'c1', name: 'Work', color: '#3a86d6' }, { id: 'c2', name: 'Home', color: '#ff7a59' }];
   return {
-    cats, state: null, rewards,
+    cats, state: null, rewards, lists: [{ id: 'l1', name: 'Packing', items: ['Passport', 'Toothbrush', 'Buy snacks tomorrow'] }],
     tasks: [
       ...old.slice(2),
       task(1, 'Book dentist', 'not_started', 'small', { category_id: 'c2', due_date: day(0), repeats: 'days:135' }),
@@ -143,6 +143,7 @@ async function answer(route, data) {
   if (what === 'days') return send([]);
   if (what === 'rewards') return send(data.rewards);
   if (what === 'strikes') return send([]);
+  if (what === 'lists') return send(data.lists);
   if (what === 'level_state') {
     if (request.method() === 'GET') return send(data.state ? [{ data: data.state }] : []);
     data.state = body.data;
@@ -239,6 +240,27 @@ async function visit(label, level, width, height) {
     if (y > height * (phone ? 0.75 : 0.6)) throw new Error(`it starts at ${Math.round(y)} of ${height} px`);
   });
   await step('add a task', async () => { await p.getByLabel('New task').click(); await p.keyboard.type('Water the plants'); await p.keyboard.press('Enter'); await inside(NAMES[0], 'Water the plants'); });
+  await step('fast adding shows what it understood', async () => {
+    await p.getByLabel('New task').click();
+    await p.keyboard.type('Swim with Dana tomorrow 5pm');
+    const seen = column(NAMES[0]).locator('.understood');
+    await seen.getByText('5:00 PM').waitFor();
+    await picture('1-fast');
+    if (await seen.locator('button').count() !== 2) throw new Error('a day and a time expected');
+    if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('the page scrolls sideways');
+    await p.keyboard.press('Enter');
+    await card('Swim with Dana').getByText('Due tomorrow, 5:00 PM').waitFor();
+  });
+  await step('a saved list becomes a task', async () => {
+    await p.getByRole('button', { name: 'My lists' }).click();
+    const d = p.getByRole('dialog');
+    await d.getByRole('button', { name: 'Use Packing' }).click();
+    await p.waitForTimeout(250);
+    await picture('1-lists');
+    await d.getByRole('button', { name: 'One task with a checklist' }).click();
+    await card('Packing').getByText('0/3 steps').waitFor();
+    await p.locator('.toast').getByRole('button', { name: 'Close message' }).click();
+  });
   await step('edit a task', async () => {
     await p.getByRole('button', { name: 'Water the plants', exact: true }).click();
     const d = p.getByRole('dialog');
@@ -359,6 +381,22 @@ async function visit(label, level, width, height) {
     await p.locator('.board').waitFor();
     await columnsAreRight();
   });
+  await step('the calendar shows the tasks and opens a day', async () => {
+    await p.getByRole('button', { name: 'Calendar', exact: true }).click();
+    await p.locator('.calendar-page .day.today').waitFor();
+    await p.locator('.plan-side').getByRole('button', { name: 'Swim with Dana', exact: true }).waitFor({ state: 'detached' });
+    await p.locator(`.day[data-day="${new Date(Date.now() + 864e5).toISOString().slice(0, 10)}"] .date`).click();
+    await p.locator('.plan-side').getByRole('button', { name: 'Swim with Dana', exact: true }).waitFor();
+    await p.waitForTimeout(250);
+    for (const view of ['Month', 'Week']) {
+      await p.getByRole('button', { name: view, exact: true }).click();
+      await p.waitForTimeout(150);
+      if (shots) await p.screenshot({ path: join(shots, `${label}-8-calendar-${view.toLowerCase()}.png`), fullPage: true });
+      if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('the page scrolls sideways');
+    }
+    await p.getByRole('button', { name: phone ? 'Board' : 'Back to the board', exact: true }).click();
+    await p.locator('.board').waitFor();
+  });
   await step('my progress opens', async () => {
     await p.getByRole('button', { name: phone ? 'Progress' : 'My progress', exact: true }).click();
     await p.getByRole('region', { name: 'Friends this week' }).getByText('Test P. (you)').waitFor();
@@ -373,7 +411,7 @@ async function visit(label, level, width, height) {
   });
   await step('everything was saved', () => {
     const now = Object.fromEntries(data.tasks.map((t) => [t.title, t.status]));
-    return data.tasks.length === 38 && now['Water the plants'] === 'completed' && now['Course assignment'] === 'completed';
+    return data.tasks.length === 40 && now['Water the plants'] === 'completed' && now['Course assignment'] === 'completed';
   });
   if (level !== 1) {
     await step('go back to level 1', async () => {
