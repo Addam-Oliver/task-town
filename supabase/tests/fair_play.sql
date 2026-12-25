@@ -33,6 +33,16 @@ create function public.later(by interval) returns void language sql security def
   update public.strikes set at = at - by where user_id = auth.uid() $$;
 
 -- Titles
+\copy private.words from 'supabase/words.txt'
+do $$ begin
+  perform expect('the word file can be loaded again', private.load_words((select string_agg(word, E'\r\n') from private.words) || E'\n') > 20000, true);
+  perform expect('a wrong file is refused', refused('select private.load_words(''404: Not Found'')') and (select count(*) > 20000 from private.words), true);
+end $$;
+select public.expect('made-up words are seen', array(select t from unnest(array['ancjewba', 'asjnckhabhv,jfnsd', 'ga', 'er', 'gwa', 're', 'rgea', 'aer', 'esher',
+  'tshea', 'gegr', 'GEGR', 'ga er gwa', 'asd.asd', 'gegr12', 'Rgea!!', 'vrub plok']) t where private.title_problem(t) is distinct from 'random'), '{}'::text[]);
+select public.expect('short, foreign and unusual titles are fine', array(select t from unnest(array['Anki', 'Duolingo', 'PE', 'P.E.', 'Vet', 'Yoga', 'Call Yossi', 'Room12', 'IKEA',
+  'Einkaufen', 'Müll rausbringen', 'Außerdem', 'Comprar leche', 'Faire les courses', 'Résumé', 'Don''t forget', 'Challah', 'Mincha', 'learn ai on lets ai 12/22/2026',
+  'task-town-gamma.vercel.app', 'WGBH gegr update', 'Zahnarzt', 'Купить молоко', 'Tidying', 'Quizlet', 'gegr rgea with Dana']) t where private.title_problem(t) is not null), '{}'::text[]);
 select public.expect('normal titles are fine', array(select t from unnest(array['Call mom', 'Gym', 'HW', 'Buy milk', 'CV', 'Pay rent!!!', 'Read ch. 3',
   'לקנות מתנה לאמא', 'Strengths workshop', 'Knightsbridge catchphrase', 'Fix WGBH html css bug', 'https://www.xkcd.com/2347/ read', 'MRI at 3pm', 'Study for test',
   'Übung machen', 'Email Schmidt', 'Property tax', 'Wert prüfen', 'Rhythm practice', 'Dad', 'Bye bye party', '买菜', '🏋️', 'Sdk update', 'Fix asdkjfh bug in the login page',
@@ -112,6 +122,8 @@ do $$ begin
     and refused('delete from strikes') and refused('insert into private.head_accounts values (auth.uid())') and refused('select private.unblock_xp(gen_random_uuid(), true)'), true);
   perform expect('nor use the head account''s buttons', refused('select head_overview()') and refused('select head_xp(auth.uid(), ''on'')') and refused('select head_person(''z@test.dev'', true)') and refused('select head_test_phone()'), true);
   perform expect('nor read the messages', refused('select claim_reports()') and refused('select message_settings()') and refused('select report_id from strikes'), true);
+  perform expect('nor give themselves anything back', refused('select private.give_back(auth.uid())') and refused('select private.load_words(''milk'')') and give_xp_back('nope') = '{"state": "unknown"}'
+    and not exists (select 1 from rewards where noticed is not null) and open_day('UTC') -> 'noticed' = 'null', true);
   perform expect('they see their own strikes', (select count(*) from strikes) > 0, true);
 end $$;
 select public.as_user('c');
@@ -146,7 +158,7 @@ do $$ declare v jsonb; t text; begin
 end $$;
 set role anon;
 do $$ begin
-  perform expect('the button works without logging in', turn_xp_on(current_setting('test.token')), '{"state": "done", "name": "Bo Cheater"}'::jsonb);
+  perform expect('the button works without logging in', turn_xp_on(current_setting('test.token')), '{"state": "done", "name": "Bo Cheater", "owed": 200}'::jsonb);
   perform expect('and says so when it was already used', turn_xp_on(current_setting('test.token')) ->> 'state', 'already');
 end $$;
 reset role;
@@ -182,6 +194,13 @@ do $$ declare v jsonb; begin
   perform expect('and sees the streak with today in it', (select x ->> 'streak' from jsonb_array_elements(v -> 'people') x where x ->> 'email' = 'd@test.dev'), '1');
   v := head_xp('00000000-0000-0000-0000-00000000000d', 'mistake');
   perform expect('three made-up tasks in a row are fine for the head account', finish('asdf', '0') || finish('asdf', '0') || finish('asdf', '0') || st('xp'), 'finefinefine75');
+  perform expect('but it hears what was found', jsonb_array_length(open_day('UTC') -> 'noticed') = 3 and open_day('UTC') -> 'noticed' @> '[{"title": "asdf", "reasons": ["random", "fast", "same"]}]', true);
+  perform finish('Paint the fence', '1 day');
+  perform expect('a good task is not noticed', jsonb_array_length(open_day('UTC') -> 'noticed'), 3);
+  v := head_overview();
+  perform expect('and sees it in People', (select jsonb_array_length(x -> 'found') || '/' || (x ->> 'owed') || '/' || (x ->> 'strikes') from jsonb_array_elements(v -> 'people') x where x ->> 'is_head' = 'true'), '3/0/0');
+  update tasks set status = 'in_progress' where title = 'asdf' and user_id = auth.uid();
+  perform expect('taking them back clears the notes', jsonb_array_length(open_day('UTC') -> 'noticed') || st('xp'), '025');
 end $$;
 select public.as_user('d');
 do $$ begin
@@ -228,4 +247,70 @@ do $$ declare v jsonb; begin
   perform expect('and remove somebody who never came', v -> 'waiting', '[]'::jsonb);
   perform expect('but nobody who has a board', refused('select head_person(''b@test.dev'', false)'), true);
   perform set_goal(9); perform expect('its goal can go down', set_goal(2) ->> 'goal', '2');
+end $$;
+
+-- Giving everything back
+insert into private.approved_emails values ('g@test.dev'), ('h@test.dev');
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000010', 'g@test.dev'), ('00000000-0000-0000-0000-000000000011', 'h@test.dev');
+create function public.of(c text, k text) returns text language sql security definer as $$
+  select x ->> k from jsonb_array_elements(head_overview() -> 'people') x where x ->> 'email' = c || '@test.dev' $$;
+select set_config('request.jwt.sub', '00000000-0000-0000-0000-000000000010', false);
+select public.st('xp') is not null as ready \gset
+do $$ begin
+  update public.quests set done_at = null; delete from public.quests where user_id = auth.uid();
+  insert into public.quests (user_id, day, slot, kind, target, xp) values (auth.uid(), private.today('UTC'), 1, 'medium', 3, 30);
+  perform finish('Water the plants', '1 day');
+  perform finish('gegr', '1 day'); perform finish('Fold towels', '2 minutes', 'large');
+  perform expect('two strikes, not blocked', st('xp') || '/' || coalesce(st('xp_blocked_at'), 'open') || '/' || jsonb_array_length(open_day('UTC') -> 'strikes'), '25/open/2');
+end $$;
+select public.as_user('a');
+do $$ declare v jsonb; begin
+  perform expect('the head account sees what was found and what it is worth', of('g', 'strikes') || '/' || of('g', 'owed') || '/' || (of('g', 'found')::jsonb @> '[{"title": "gegr", "reasons": ["random"]}, {"title": "Fold towels"}]'), '2/75/true');
+  v := head_xp('00000000-0000-0000-0000-000000000010', 'mistake');
+  perform expect('it can give that back without a block', of('g', 'xp') || '/' || of('g', 'owed') || '/' || of('g', 'strikes') || '/' || of('g', 'found'), '100/0/0/[]');
+end $$;
+select set_config('request.jwt.sub', '00000000-0000-0000-0000-000000000010', false);
+do $$ declare i uuid; begin
+  perform expect('those tasks count for the goal again', st('finished'), '3');
+  perform finish('tshea', '1 day'); perform finish('gwa', '1 day'); perform finish('rgea', '1 day');
+  perform expect('a first block', st('xp_blocked_at') is not null, true);
+  perform finish('Buy bread', '1 day');
+  perform turn_xp_on((select token from private.reports where user_id = auth.uid()));
+  update private.reports set created_at = created_at - interval '1 minute' where user_id = auth.uid();
+  perform finish('esher', '1 day'); perform finish('aer', '1 day');
+  select id into i from tasks where title = 'aer'; update tasks set status = 'in_progress' where id = i;
+  perform finish('ancjewba', '1 day'); perform finish('ga', '1 day');
+  perform expect('a second block', st('xp') || '/' || (select count(*) from private.reports where user_id = auth.uid()), '100/2');
+  perform expect('an old message does not decide about the new block', give_xp_back((select token from private.reports where user_id = auth.uid() order by created_at limit 1)) ->> 'state', 'unknown');
+  delete from tasks where title = 'rgea';
+end $$;
+do $$ declare k text := (select token from private.reports where user_id = auth.uid() order by created_at desc limit 1); r jsonb; begin
+  r := turn_xp_on(k);
+  perform expect('the button in the message says how much could come back', (r ->> 'state') || '/' || (r ->> 'owed'), 'done/175');
+  perform expect('its page gives back everything, from every block', give_xp_back(k), '{"state": "back", "name": "g", "xp": 205}'::jsonb);  -- and the quest of 30
+  perform expect('once', give_xp_back(k) ->> 'xp', '0');
+  perform expect('the score, the goal, no strikes, not blocked', st('xp') || '/' || st('finished') || '/' || (open_day('UTC') ->> 'strikes') || '/' || coalesce(st('xp_blocked_at'), 'open'), '305/10/[]/open');
+  update tasks set status = 'in_progress' where title = 'Buy bread'; update tasks set status = 'completed' where title = 'Buy bread';
+  perform expect('a task that was finished while blocked counts normally again', st('xp'), '305');
+end $$;
+
+-- XP that was blocked by hand comes back too, and a level with it
+select set_config('request.jwt.sub', '00000000-0000-0000-0000-000000000011', false);
+select public.st('xp') is not null as ready \gset
+select public.as_user('a');
+select jsonb_typeof(public.head_xp('00000000-0000-0000-0000-000000000011', 'block')) as blocked \gset
+select set_config('request.jwt.sub', '00000000-0000-0000-0000-000000000011', false);
+do $$ begin
+  perform finish('Trim the hedge', '1 day', 'large'); perform finish('tshea', '1 day', 'large'); perform later('3 days');
+  update rewards set day = day - 3 where user_id = auth.uid(); update days set day = day - 3 where user_id = auth.uid() and day = private.today('UTC') and finished = 1;
+  perform expect('nothing while blocked by hand', st('xp'), '0');
+end $$;
+select public.as_user('a');
+do $$ declare v jsonb; begin
+  perform expect('it all waits', of('h', 'owed'), '100');
+  v := head_xp('00000000-0000-0000-0000-000000000011', 'mistake');
+  perform expect('and comes back', of('h', 'xp') || '/' || of('h', 'owed') || '/' || coalesce(of('h', 'xp_blocked_at'), 'open'), '100/0/open');
+  perform expect('for the day it was done', (select finished from days where user_id::text like '%011' and day = private.today('UTC') - 3), 2);
+  v := head_xp('00000000-0000-0000-0000-000000000011', 'mistake');
+  perform expect('pressing it again does nothing', of('h', 'xp'), '100');
 end $$;
