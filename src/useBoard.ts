@@ -190,6 +190,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     if (due.current.score) {
       due.current.score = false;
       onScoreElsewhere();
+      due.current.board = true; // XP that was given back also gives back buildings
     }
     if (due.current.board) void load();
   };

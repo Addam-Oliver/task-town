@@ -1,12 +1,12 @@
 /** Fair play: tasks that look made up only for points give no XP. The database decides that
- *  (supabase/migrations/0010_fair_play.sql). Here are the words for it. */
+ *  (supabase/migrations/0010_fair_play.sql and 0014). Here are the words for it. */
 
 export type Reason = 'random' | 'empty' | 'fast' | 'large' | 'same' | 'early' | 'numbers' | 'rush' | 'many';
 export type Strike = { task_id: string; title: string; reasons: Reason[]; at: string };
 export const STRIKES = 3;
 
 const WHY: Record<Reason, string> = {
-  random: 'It looks like random letters.',
+  random: 'It looks like random letters, not like words.',
   empty: 'The title does not say what you did.',
   fast: 'It was finished less than 10 minutes after you made it.',
   large: 'It is a large task, finished less than 30 minutes after you made it.',
@@ -30,5 +30,7 @@ export type Report = {
 export type Person = {
   id: string; name: string; email: string; is_head: boolean; level: number; xp: number; streak: number;
   finished: number; xp_blocked_at: string | null; strikes: number; report: Report | null;
+  /** What the checkers stopped, newest first (for the head account: would have stopped), and the XP that could come back. */
+  found: Strike[]; owed: number;
 };
 export type Overview = { people: Person[]; waiting: string[]; phone_topic: string | null };

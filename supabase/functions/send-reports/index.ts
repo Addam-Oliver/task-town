@@ -20,7 +20,7 @@ type Settings = { to: string[]; app_url: string };
 
 /** The same reasons as in src/fair.ts. */
 const WHY: Record<string, string> = {
-  random: 'random letters', empty: 'the title says nothing', fast: 'finished within 10 minutes of making it',
+  random: 'random letters, not words', empty: 'the title says nothing', fast: 'finished within 10 minutes of making it',
   large: 'a large task finished within 30 minutes', same: 'the same task again and again', early: 'a repeating task done again before its day',
   numbers: 'the same task with another number', rush: 'many new tasks finished in a few minutes', many: 'more than 30 tasks in a day',
 };
@@ -72,6 +72,7 @@ Deno.serve(async (request) => {
       `${r.name} (${r.person}) finished ${r.tasks.length} tasks that look made up only for points:`,
       ...r.tasks.map((t) => `• "${t.title}": ${t.reasons.map((x) => WHY[x] ?? x).join(', ')}`),
       `These tasks gave 0 XP.${taken} ${r.name} cannot earn XP until you press the button.`,
+      'Were the checkers wrong? After pressing the button you can also give all XP back.',
     ], button);
     await admin.rpc('report_emailed', { report: r.id, problem });
   }

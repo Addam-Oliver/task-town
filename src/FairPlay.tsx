@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Dialog } from './Dialog';
 import { STRIKES, why, type Strike } from './fair';
 import type { Progress } from './progress';
@@ -20,6 +21,21 @@ export function StrikeDialog({ p, strikes, onClose }: { p: Progress; strikes: St
         <button className="primary" onClick={onClose}>Back to my tasks</button>
       </div>
     </Dialog>
+  );
+}
+
+/** The head account keeps its XP, but hears what the checkers saw. */
+export function NoticedToast({ noticed, onClose }: { noticed: Strike[]; onClose: () => void }) {
+  useEffect(() => {
+    const timer = setTimeout(onClose, 9000);
+    return () => clearTimeout(timer);
+  }, [noticed, onClose]);
+  const more = noticed.length - 1;
+  return (
+    <div className="toast noticed" role="status">
+      <span><b>The checkers found <bdi>"{noticed[0].title}"</bdi>{more > 0 && ` and ${more} more`}.</b> {why(noticed[0].reasons)} Others would get no XP. You keep yours.</span>
+      <button aria-label="Close message" onClick={onClose}>✕</button>
+    </div>
   );
 }
 

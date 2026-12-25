@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import sql from '../supabase/migrations/0010_fair_play.sql?raw';
+import rules from '../supabase/migrations/0010_fair_play.sql?raw';
+import titles from '../supabase/migrations/0014_known_words_and_all_back.sql?raw';
 import sender from '../supabase/functions/send-reports/index.ts?raw';
 import { newStrikes, why, type Reason, type Strike } from '../src/fair';
 import { buildTown } from '../src/town';
@@ -14,7 +15,7 @@ test('only new strikes are announced', () => {
 });
 
 test('the app and the messages have words for every reason the database gives', () => {
-  const given = new Set([...sql.matchAll(/reason := '(\w+)'|return '(random|empty)'|then '(random)'/g)].map((m) => m[1] ?? m[2] ?? m[3]));
+  const given = new Set([...(rules + titles).matchAll(/reason := '(\w+)'|return '(random|empty)'|then '(random)'/g)].map((m) => m[1] ?? m[2] ?? m[3]));
   expect([...given].sort()).toEqual(['early', 'empty', 'fast', 'large', 'many', 'numbers', 'random', 'rush', 'same']);
   for (const reason of given) {
     expect(why([reason as Reason])).not.toBe('It looks made up.');

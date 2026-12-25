@@ -11,6 +11,7 @@ export function PeopleDialog({ news, onChanged, onClose }: { news: number; onCha
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [test, setTest] = useState('');
+  const [back, setBack] = useState<{ id: string; xp: number } | null>(null);
 
   const ask = useCallback(async (name: string, args = {}) => {
     setBusy(true);
@@ -18,11 +19,17 @@ export function PeopleDialog({ news, onChanged, onClose }: { news: number; onCha
     setBusy(false);
     if (error) setError(/^(This|Only)/.test(error.message) ? `${error.message}.` : 'That did not work. Check your connection and try again.');
     else { setError(''); setAll(data as Overview); }
-    return !error;
+    return error ? null : (data as Overview);
   }, []);
   useEffect(() => { void ask('head_overview'); }, [ask, news]);
 
-  const xp = async (person: Person, what: 'on' | 'mistake' | 'block') => { if (await ask('head_xp', { person: person.id, what })) onChanged(); };
+  async function xp(person: Person, what: 'on' | 'mistake' | 'block') {
+    setBack(null);
+    const now = await ask('head_xp', { person: person.id, what });
+    if (!now) return;
+    if (what === 'mistake') setBack({ id: person.id, xp: (now.people.find((p) => p.id === person.id)?.xp ?? person.xp) - person.xp });
+    onChanged();
+  }
   async function add(e: FormEvent) {
     e.preventDefault();
     if (email.trim() && await ask('head_person', { new_email: email, allowed: true })) setEmail('');
@@ -43,7 +50,7 @@ export function PeopleDialog({ news, onChanged, onClose }: { news: number; onCha
       {!all && !error && <p>Loading...</p>}
       {all && (
         <ul className="people">
-          {all.people.map((p) => <Row key={p.id} p={p} busy={busy} onXp={(what) => xp(p, what)} />)}
+          {all.people.map((p) => <Row key={p.id} p={p} busy={busy} back={back?.id === p.id ? back.xp : undefined} onXp={(what) => void xp(p, what)} />)}
           {all.waiting.map((address) => (
             <li key={address}>
               <div className="person"><div><b>{address}</b><span>May log in, but did not come yet</span></div>
@@ -59,7 +66,7 @@ export function PeopleDialog({ news, onChanged, onClose }: { news: number; onCha
       {all && (
         <section className="messages">
           <h3>Messages to you</h3>
-          <p>When somebody's XP is blocked you get an email and a message on your phone, each with a button to turn it back on.</p>
+          <p>When somebody's XP is blocked you get an email and a message on your phone, each with a button to turn it back on. There you can also give all XP back.</p>
           {all.phone_topic && <p>For your phone, install the app <b>ntfy</b>, press +, and enter this name. Keep it to yourself: <code>{all.phone_topic}</code></p>}
           <div className="row"><button className="secondary" onClick={sendTest}>Send me a test</button>{test && <span role="status">{test}</span>}</div>
         </section>
@@ -69,10 +76,10 @@ export function PeopleDialog({ news, onChanged, onClose }: { news: number; onCha
   );
 }
 
-function Row({ p, busy, onXp }: { p: Person; busy: boolean; onXp: (what: 'on' | 'mistake' | 'block') => void }) {
-  const r = p.report;
+function Row({ p, busy, back, onXp }: { p: Person; busy: boolean; back?: number; onXp: (what: 'on' | 'mistake' | 'block') => void }) {
   const blocked = p.xp_blocked_at !== null;
-  const canReturn = r && !r.mistake && !r.by_head && (blocked || r.tasks.length > 0);
+  const { found = [], owed = 0 } = p;
+  const taken = blocked ? (p.report?.xp_taken ?? 0) : 0;
   return (
     <li className={blocked ? 'blocked' : undefined}>
       <div className="person">
@@ -84,18 +91,22 @@ function Row({ p, busy, onXp }: { p: Person; busy: boolean; onXp: (what: 'on' | 
         </div>
         {!p.is_head && !blocked && <button className="link" disabled={busy} aria-label={`Block XP of ${p.name}`} onClick={() => onXp('block')}>Block XP</button>}
       </div>
-      {r && r.tasks.length > 0 && !r.mistake && (
+      {p.is_head && <p>You always keep your XP. The checkers only tell you what they see in your tasks.</p>}
+      {found.length > 0 && (
         <details open={blocked}>
-          <summary>{blocked ? 'Why' : 'The last time'}: {plural(r.tasks.length, 'task')} without XP{r.xp_taken ? `, ${r.xp_taken} XP taken back` : ''}</summary>
-          <ul>{r.tasks.map((t, i) => <li key={i}><b dir="auto">{t.title}</b> <span>{why(t.reasons)}</span></li>)}</ul>
+          <summary>The checkers found {found.length >= 30 ? 'the last 30 tasks' : plural(found.length, 'task')}{p.is_head ? ' in 7 days' : ''}</summary>
+          {taken > 0 && <p>{taken} XP from before was taken back too.</p>}
+          <ul>{found.map((t) => <li key={t.task_id}><b dir="auto">{t.title}</b> <span>{why(t.reasons)}</span></li>)}</ul>
         </details>
       )}
-      {(blocked || canReturn) && (
+      {(blocked || owed > 0) && (
         <div className="row">
           {blocked && <button className="primary" disabled={busy} onClick={() => onXp('on')}>Turn XP back on</button>}
-          {canReturn && <button className="secondary" disabled={busy} onClick={() => onXp('mistake')}>It was a mistake, give the XP back</button>}
+          {owed > 0 && <button className="secondary" disabled={busy} aria-label={`Give ${p.name} all XP back, ${owed} XP`} onClick={() => onXp('mistake')}>Give all XP back (+{owed.toLocaleString('en')})</button>}
         </div>
       )}
+      {blocked && owed > 0 && <p>Were the checkers wrong? Giving all XP back also turns XP on and clears the strikes.</p>}
+      {back !== undefined && <p role="status">Done. {p.name} got {back.toLocaleString('en')} XP back.</p>}
     </li>
   );
 }

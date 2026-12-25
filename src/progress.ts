@@ -27,6 +27,8 @@ export type Progress = {
   /** The head account sees everybody, and how many blocked people wait for an answer. */
   is_head?: boolean;
   reports?: number;
+  /** Only for the head account: what the checkers saw in its own tasks. It keeps its XP. */
+  noticed?: Strike[] | null;
   /** Today's three quests, and every badge so far, oldest first. */
   quests?: Quest[];
   badges?: string[];

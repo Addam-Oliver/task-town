@@ -238,6 +238,7 @@ dialog.sunny, dialog.lilac, dialog.sky { width: min(430px, calc(100% - 24px)); }
 .toast span { overflow: hidden; text-overflow: ellipsis; }
 .toast button { padding: 6px 10px; font-weight: 800; color: #ffd95a; white-space: nowrap; }
 .toast :focus-visible { outline-color: #fff; }
+.toast.noticed { max-width: min(560px, calc(100% - 32px)); }
 
 @keyframes grow { from { transform: scaleY(0); } }
 @keyframes pop { from { opacity: 0; scale: .94; } }

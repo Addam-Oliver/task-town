@@ -20,7 +20,7 @@ import { Stats } from './Motivation';
 import { useLevels } from './useLevels';
 import { LEVELS } from './levels';
 import { LevelBanner, WelcomeDialog } from './LevelUp';
-import { BlockedBanner } from './FairPlay';
+import { BlockedBanner, NoticedToast } from './FairPlay';
 import { PeopleDialog } from './People';
 import { ActiveLevel, LevelLook, LevelOverlay, safeMode } from './LevelParts';
 import { BuildingDialog, Tabs, TownBand, TownPage, type Page } from './Town';
@@ -309,6 +309,7 @@ export function Board({ user }: { user: User }) {
           <button aria-label="Close message" onClick={() => board.setNotice(null)}>✕</button>
         </div>
       )}
+      {!board.notice && score.noticed && <NoticedToast noticed={score.noticed} onClose={score.closeNoticed} />}
       {view && <LevelOverlay view={view} />}
     </div>
     </ActiveLevel>

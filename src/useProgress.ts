@@ -10,6 +10,7 @@ export function useProgress(userId: string) {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [party, setParty] = useState<Party | null>(null);
   const [struck, setStruck] = useState<Strike[] | null>(null);
+  const [noticed, setNoticed] = useState<Strike[] | null>(null);
   const [greeting, setGreeting] = useState(false);
   const latest = useRef<Progress | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -26,8 +27,10 @@ export function useProgress(userId: string) {
       const next = data as Progress;
       const found = latest.current && toCelebrate(latest.current, next);
       const strikes = latest.current ? newStrikes(latest.current.strikes ?? [], next.strikes ?? []) : [];
+      const noted = latest.current ? newStrikes(latest.current.noticed ?? [], next.noticed ?? []) : [];
       latest.current = next;
       setProgress(next);
+      if (noted.length) setNoticed(noted);
       if (strikes.length && !next.is_head) setStruck(strikes);
       if (why === 'elsewhere') {
         if (found) seenQuietly.current = { party: found, at: Date.now() };
@@ -104,10 +107,11 @@ export function useProgress(userId: string) {
 
   return {
     startFocus, stopFocus,
-    progress, party, struck, greeting, refresh, refreshAfterMine, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,
+    progress, party, struck, noticed, greeting, refresh, refreshAfterMine, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,
     openGoal: useCallback(() => setGreeting(true), []), closeGreeting,
     endParty: useCallback(() => setParty(null), []),
     closeStruck: useCallback(() => setStruck(null), []),
+    closeNoticed: useCallback(() => setNoticed(null), []),
   };
 }
 
