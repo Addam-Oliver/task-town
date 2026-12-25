@@ -27,12 +27,12 @@ export type Patch = Partial<Task> & { stepsBase?: Step[] };
 const join = (first: Patch | undefined, then: Patch | undefined): Patch =>
   ({ ...first, ...then, ...(first?.stepsBase && { stepsBase: first.stepsBase }) });
 
-export type Notice = { text: string; action?: { label: string; run: () => void } };
+export type Notice = { text: string; action?: { label: string; run: () => void }; unsaved?: boolean };
 
 /**
  * All tasks and categories. Changes show on screen at once and are saved in the background.
- * A change that fails to save is kept in `unsaved` and sent again, so nothing you type is lost
- * while the page is open.
+ * A change that fails to save is kept in `unsaved` and sent again every few seconds, so nothing you
+ * type is lost while the page is open.
  * `onScore` runs after a saved change that can earn or take back XP, `onScoreElsewhere` after such
  * a change on another screen.
  */
@@ -43,6 +43,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [saving, setSaving] = useState(0);
+  const [failing, setFailing] = useState(false);
 
   const latest = useRef<Task[]>([]);
   const unsaved = useRef(new Map<string, Patch>());
@@ -55,6 +56,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   /** Parts that changed on another screen and still have to be fetched. */
   const due = useRef({ board: false, score: false });
   const timer = useRef<number>(undefined);
+  const retry = useRef<number>(undefined);
   const fetchDue = useRef(() => {});
 
   /** Fetches what is due after a short pause. Does nothing while you drag or while something is
@@ -75,7 +77,15 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     if (!inFlight.current) catchUp();
   }, [catchUp]);
 
-  const flush = useCallback((id: string) => {
+  const tryAgainSoon = useCallback(() => {
+    setFailing(true);
+    clearTimeout(retry.current);
+    retry.current = window.setTimeout(() => void flushAll(true), 8000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Sends what is waiting for one task. `quiet` does not repeat the message if it fails again. */
+  const flush = useCallback((id: string, quiet = false) => {
     const send = async () => {
       const patch = unsaved.current.get(id);
       if (!patch) return;
@@ -86,12 +96,20 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
       const { checklist, ...rest } = task;
       const failed: Patch = {};
       const fresh: Partial<Task> = {}; // what the database made of it
+      const save = async (fields: Partial<Task>) => {
+        const put = (values: Partial<Task>) => (creating
+          ? supabase.from('tasks').upsert({ id, ...values })
+          : supabase.from('tasks').update(values).eq('id', id)).select('completed_at,category_id').maybeSingle();
+        const answer = await put(fields);
+        // 23503: its category was deleted in the meantime. The task itself must still be saved.
+        return answer.error?.code === '23503' && fields.category_id ? put({ ...fields, category_id: null }) : answer;
+      };
       if (creating) {
-        const { data, error } = await supabase.from('tasks').upsert({ id, ...task }).select('completed_at').maybeSingle();
+        const { data, error } = await save(task);
         Object.assign(error ? failed : fresh, error ? patch : data);
       } else {
         if (Object.keys(rest).length) {
-          const { data, error } = await supabase.from('tasks').update(rest).eq('id', id).select('completed_at').maybeSingle();
+          const { data, error } = await save(rest);
           Object.assign(error ? failed : fresh, error ? rest : data);
         }
         if (checklist) {
@@ -106,10 +124,18 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
       if (!failed.status && !failed.size && (creating ? rest.status === 'completed' : rest.status || rest.size)) onScore();
       if (Object.keys(failed).length) {
         unsaved.current.set(id, join(failed, unsaved.current.get(id)));
-        setNotice({ text: 'Not saved yet. Check your connection.', action: { label: 'Try again', run: flushAll } });
+        tryAgainSoon();
+        if (!quiet) {
+          const run = () => { setNotice(null); void flushAll(); };
+          setNotice({ text: 'Not saved yet. Check your connection.', action: { label: 'Try again', run }, unsaved: true });
+        }
         return;
       }
       isNew.current.delete(id);
+      if (!unsaved.current.size) {
+        setFailing(false);
+        setNotice((now) => (now?.unsaved ? null : now));
+      }
       if (Object.keys(fresh).length && !unsaved.current.has(id)) {
         show(latest.current.map((t) => (t.id === id ? { ...t, ...fresh } : t)));
       }
@@ -120,9 +146,8 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const flushAll = useCallback(async () => {
-    setNotice(null);
-    await Promise.all([...unsaved.current.keys()].map(flush));
+  const flushAll = useCallback(async (quiet = false) => {
+    await Promise.all([...unsaved.current.keys()].map((id) => flush(id, quiet)));
   }, [flush]);
 
   const load = useCallback(async () => {
@@ -188,6 +213,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     window.addEventListener('beforeunload', warn);
     return () => {
       clearTimeout(timer.current);
+      clearTimeout(retry.current);
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('online', refresh);
       window.removeEventListener('beforeunload', warn);
@@ -232,22 +258,33 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   const remove = useCallback(async (task: Task) => {
     edits.current++;
     show(latest.current.filter((t) => t.id !== task.id));
-    unsaved.current.delete(task.id);
+    const takeUnsaved = () => {
+      const patch = unsaved.current.get(task.id);
+      unsaved.current.delete(task.id);
+      return patch;
+    };
+    const waiting = takeUnsaved();
     await queue.current.get(task.id);
+    const failed = takeUnsaved(); // older than `waiting`: it was already on its way
     track(1);
     const { error } = await supabase.from('tasks').delete().eq('id', task.id);
     track(-1);
     if (error) {
       edits.current++;
       show([...latest.current, task]);
+      if (waiting || failed) {
+        unsaved.current.set(task.id, join(failed, waiting));
+        tryAgainSoon();
+      }
       setNotice({ text: 'The task could not be deleted. Check your connection.' });
       return;
     }
+    if (!unsaved.current.size) setFailing(false);
     setNotice({
       text: `Deleted "${task.title}"`,
       action: { label: 'Undo', run: () => { setNotice(null); insert(task); } },
     });
-  }, [insert, show, track]);
+  }, [insert, show, track, tryAgainSoon]);
 
   const saveCategory = useCallback(async (category: Category, creating: boolean) => {
     const { id, name, color } = category;
@@ -276,7 +313,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   }, [show, track]);
 
   return {
-    tasks, categories, rewards, state, notice, setNotice, saving: saving > 0,
+    tasks, categories, rewards, state, notice, setNotice, saving: saving > 0, failing,
     load, changed, hold, add, update, preview, move, remove, saveCategory, removeCategory,
   };
 }

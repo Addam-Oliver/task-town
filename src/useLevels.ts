@@ -6,11 +6,18 @@ import type { ProgressData } from './useProgress';
 export type Waiting = {
   level: number;
   /** ready: can be opened. building: Claude Code is on it. late: it takes too long.
-   *  starting: asked, no answer yet. unconnected: the builder is not set up. failed: it did not start. */
-  state: 'ready' | 'building' | 'late' | 'starting' | 'unconnected' | 'failed';
+   *  starting: asked, no answer yet. unconnected: the builder is not set up. failed: it did not start.
+   *  elsewhere: opened on another screen, and this page is too old to have it. */
+  state: 'ready' | 'building' | 'late' | 'starting' | 'unconnected' | 'failed' | 'elsewhere';
 };
 
 const DAY = 24 * 60 * 60 * 1000;
+/** Remembers during a refresh which level you just opened, so the celebration comes after it. */
+const JUST_OPENED = 'level-just-opened';
+function justOpened(): number | null {
+  const level = Number(sessionStorage.getItem(JUST_OPENED));
+  return LEVELS.has(level) ? level : null;
+}
 /** Test level 0 checks the building chain and is never shown. */
 const here = [...LEVELS.keys()].filter((n) => n > 1);
 
@@ -18,9 +25,14 @@ const here = [...LEVELS.keys()].filter((n) => n > 1);
 export function useLevels({ progress, refresh, useLevel }: ProgressData) {
   const [published, setPublished] = useState<number[]>(here);
   const [answer, setAnswer] = useState<string | null>(null);
+  const [opened, setOpened] = useState(justOpened);
+  useEffect(() => sessionStorage.removeItem(JUST_OPENED), []);
   const next = progress && progress.level > progress.unlocked ? progress.unlocked + 1 : null;
+  const unlocked = progress?.unlocked ?? 1;
   const started = progress?.build_started_at ?? null;
   const ready = next !== null && published.includes(next);
+  const missing = progress ? [progress.active, progress.unlocked].find((n) => n > 1 && !LEVELS.has(n)) ?? null : null;
+  const looking = (next !== null && !ready) || missing !== null;
 
   /** Asks the server to start the build. Safe to repeat: it starts a level only once. */
   const start = useCallback(async (retry?: number) => {
@@ -36,7 +48,7 @@ export function useLevels({ progress, refresh, useLevel }: ProgressData) {
 
   // While you wait, look every few minutes whether a newer version of the app has the level.
   useEffect(() => {
-    if (next === null || ready || !onWeb) return;
+    if (!looking || !onWeb) return;
     const look = async () => {
       try {
         const list = await (await fetch('levels.json', { cache: 'no-store' })).json();
@@ -48,10 +60,12 @@ export function useLevels({ progress, refresh, useLevel }: ProgressData) {
     const back = () => { if (document.visibilityState === 'visible') void look(); };
     document.addEventListener('visibilitychange', back);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', back); };
-  }, [next, ready]);
+  }, [looking]);
 
   let waiting: Waiting | null = null;
-  if (next !== null) {
+  if (missing !== null && published.includes(missing)) {
+    waiting = { level: missing, state: 'elsewhere' };
+  } else if (next !== null) {
     const state = ready ? 'ready'
       : started ? (Date.now() - Date.parse(started) > DAY ? 'late' : 'building')
         : answer === 'not_connected' ? 'unconnected' : answer === 'failed' || answer === 'nothing_to_start' ? 'failed' : 'starting';
@@ -60,12 +74,18 @@ export function useLevels({ progress, refresh, useLevel }: ProgressData) {
 
   /** Opens a level or goes back to one. A level this page does not have yet needs a fresh page. */
   const open = useCallback(async (level: number) => {
+    const first = level > unlocked;
     const done = await useLevel(level);
-    if (done && level > 1 && !LEVELS.has(level)) location.reload();
+    if (done && first && LEVELS.has(level)) setOpened(level);
+    if (done && level > 1 && !LEVELS.has(level)) {
+      if (first) sessionStorage.setItem(JUST_OPENED, String(level));
+      location.reload();
+    }
     return done;
-  }, [useLevel]);
+  }, [useLevel, unlocked]);
+  const closeOpened = useCallback(() => setOpened(null), []);
 
-  return { waiting, start, open };
+  return { waiting, start, open, opened, closeOpened };
 }
 
 export type LevelsData = ReturnType<typeof useLevels>;

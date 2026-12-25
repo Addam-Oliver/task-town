@@ -155,7 +155,7 @@ textarea { resize: vertical; }
 /* Levels */
 .level-banner { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px 14px; padding: 10px 24px; background: #e6dcff; }
 .level-banner p { flex: 0 1 auto; min-width: 0; }
-.level-banner.ready { background: #ffe08a; font-weight: 800; }
+.level-banner.ready, .level-banner.elsewhere { background: #ffe08a; font-weight: 800; }
 .level-banner .primary, .level-banner .secondary { padding: 7px 16px; }
 .level-banner .secondary { background: #fff; }
 .gift { width: 30px; flex: none; } .gift.big { width: 116px; justify-self: center; }

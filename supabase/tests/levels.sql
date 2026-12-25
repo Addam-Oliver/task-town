@@ -61,3 +61,7 @@ select public.expect('level 3 starts now that 2 was opened', public.claim_build(
 update public.level_builds set started_at = now() - interval '25 hours', attempted_at = now() - interval '25 hours';
 select public.expect('nothing restarts by itself', public.claim_build(), null::int);
 select public.expect('try again works after 24 hours', public.claim_build(3), 3);
+update public.level_builds set started_at = null, attempts = 10, attempted_at = now() - interval '10 minutes' where level = 3;
+select public.expect('after 10 failed starts it takes a break', public.claim_build(), null::int);
+update public.level_builds set attempted_at = now() - interval '61 minutes' where level = 3;
+select public.expect('but never gives up for good', public.claim_build(), 3);

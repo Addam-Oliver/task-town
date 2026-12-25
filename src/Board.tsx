@@ -19,7 +19,7 @@ import { dayIn, XP } from './progress';
 import { Stats } from './Motivation';
 import { useLevels } from './useLevels';
 import { LEVELS } from './levels';
-import { LevelBanner } from './LevelUp';
+import { LevelBanner, WelcomeDialog } from './LevelUp';
 import { ActiveLevel, LevelLook, LevelOverlay, safeMode } from './LevelParts';
 import { BuildingDialog, Tabs, TownBand, TownPage } from './Town';
 import { buildTown, weekBegan } from './town';
@@ -217,7 +217,7 @@ export function Board({ user }: { user: User }) {
             {categories.length ? 'Edit categories' : 'Add categories'}
           </button>
         </nav>
-        <span className="saved" role="status">{board.saving ? 'Saving...' : 'Saved'}</span>
+        <span className="saved" role="status">{board.saving ? 'Saving...' : board.failing ? 'Not saved yet' : 'Saved'}</span>
         <button className="quiet" aria-pressed={sound}
           onClick={() => { setSound(!sound); changeSound(!sound); play('task'); }}>
           {sound ? 'Sound on' : 'Sound off'}
@@ -230,6 +230,7 @@ export function Board({ user }: { user: User }) {
         <button className="quiet" onClick={() => supabase.auth.signOut({ scope: 'local' })}>Log out</button>
       </header>
       <LevelBanner data={levels} />
+      {levels.opened !== null && <WelcomeDialog level={levels.opened} onClose={levels.closeOpened} />}
       <LevelLook />
       {inTown
         ? progress && (

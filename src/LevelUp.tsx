@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dialog } from './Dialog';
 import { celebrateBig } from './celebrate';
 import { LEVELS } from './levels';
@@ -12,6 +12,7 @@ export function waitingText({ level, state }: Waiting): string {
     case 'ready': return `Level ${level} is ready!`;
     case 'late': return `Level ${level} is taking longer than usual. Your current level keeps working.`;
     case 'failed': return `Claude Code could not start level ${level} yet. For now, keep finishing tasks on your current level.`;
+    case 'elsewhere': return `Level ${level} is open on your other screen. Refresh this page to see it here too.`;
     case 'unconnected': return `Level ${level} is waiting, because the level builder is not connected yet. For now, keep finishing tasks on your current level.`;
     default: return 'Claude Code is making your new level. For now, keep finishing tasks on your current level.';
   }
@@ -33,6 +34,7 @@ export function LevelBanner({ data }: { data: LevelsData }) {
       <Gift />
       <p>{waitingText(waiting)}</p>
       {state === 'ready' && <button className="primary" onClick={() => setOpening(true)}>Unlock level {level}</button>}
+      {state === 'elsewhere' && <button className="primary" onClick={() => location.reload()}>Show level {level}</button>}
       {stuck && <button className="secondary" onClick={() => data.start(state === 'late' ? level : undefined)}>Try again</button>}
       {stuck && <button className="secondary" onClick={copy}>{copied ? 'Copied' : 'Copy request'}</button>}
       {opening && <UnlockDialog level={level} data={data} onClose={() => setOpening(false)} />}
@@ -45,7 +47,6 @@ function UnlockDialog({ level, data, onClose }: { level: number; data: LevelsDat
   async function unlock() {
     setState('busy');
     if (!(await data.open(level))) return setState('failed');
-    celebrateBig('level');
     onClose();
   }
   return (
@@ -57,6 +58,25 @@ function UnlockDialog({ level, data, onClose }: { level: number; data: LevelsDat
         {state === 'failed' && <p className="error" role="alert">The level did not open. Check your connection and try again.</p>}
         <button className="primary" disabled={state === 'busy'} onClick={unlock}>Unlock level {level}</button>
         <button className="link" onClick={onClose}>Later</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Right after unlocking: the party, and what the level brings. */
+export function WelcomeDialog({ level, onClose }: { level: number; onClose: () => void }) {
+  useEffect(() => {
+    const timer = setTimeout(() => celebrateBig('level'), 80);
+    return () => clearTimeout(timer);
+  }, []);
+  const { name, news, neighborhood } = LEVELS.get(level)!;
+  return (
+    <Dialog label={`Level ${level}: ${name}`} onClose={onClose} tone="sky">
+      <div className="moment">
+        <h2>Level {level}: {name}</h2>
+        <p>{news}</p>
+        {neighborhood && <p>Your town has a new neighborhood, {neighborhood.name}. The tasks you finish from now on are built there.</p>}
+        <button className="primary" onClick={onClose}>Let's go</button>
       </div>
     </Dialog>
   );

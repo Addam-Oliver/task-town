@@ -49,7 +49,7 @@ export default level;
 
 ## Steps
 
-1. Start from the newest `main`. Create the branch `claude/level-N`.
+1. Start from the newest `main`. Create the branch `claude/level-N`. If `origin/claude/level-N` is left over from an earlier try, run `git merge -s ours origin/claude/level-N` right away: it keeps your files and lets you push later without force.
 2. Run `npm ci`, then build the level.
 3. Run `npm run check-level -- N --shots <a folder outside the repository>`. It runs the tests, builds the app and uses it in a real browser. Look at every screenshot it saves. Fix what looks broken, cramped or hard to read, not only what fails.
 4. Add your level to `levels/HISTORY.md`: number, name, look, new thing, neighborhood. Two or three lines.
