@@ -99,7 +99,11 @@ export function useProgress(userId: string) {
 
   const useLevel = useCallback(async (wanted: number) => (await ask('use_level', { wanted })) !== null, [ask]);
 
+  const startFocus = useCallback(async (task: string, minutes: number) => (await ask('focus_start', { task, minutes })) !== null, [ask]);
+  const stopFocus = useCallback(async () => (await ask('focus_stop', {})) !== null, [ask]);
+
   return {
+    startFocus, stopFocus,
     progress, party, struck, greeting, refresh, refreshAfterMine, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,
     openGoal: useCallback(() => setGreeting(true), []), closeGreeting,
     endParty: useCallback(() => setParty(null), []),

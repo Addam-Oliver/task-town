@@ -56,7 +56,7 @@ type Shared = { town: Building[]; categories: Category[]; onOpen: (id: string) =
 const useColors = (categories: Category[]) => useMemo(() => new Map(categories.map((c) => [c.id, c.color])), [categories]);
 
 /** The newest part of the town, above the board. Only on a computer. */
-export function TownBand({ town, categories, onOpen, newest, onVisit }: Shared & { newest: number; onVisit: () => void }) {
+export function TownBand({ town, categories, onOpen, newest, onVisit, onProgress }: Shared & { newest: number; onVisit: () => void; onProgress: () => void }) {
   const [ref, width] = useWidth();
   const colors = useColors(categories);
   const here = useMemo(() => town.filter((b) => b.neighborhood === newest), [town, newest]);
@@ -79,7 +79,10 @@ export function TownBand({ town, categories, onOpen, newest, onVisit }: Shared &
         <p>{here.length ? plural(here.length, 'finished task') : 'Finish a task to build here.'}</p>
       </div>
       <div className="middle" ref={ref} />
-      <button className="secondary" onClick={onVisit}>See the whole town</button>
+      <div className="ways">
+        <button className="secondary" onClick={onVisit}>See the whole town</button>
+        <button className="secondary" onClick={onProgress}>My progress</button>
+      </div>
       <Street neighborhood={newest} buildings={shown} colors={colors} onOpen={onOpen} fresh={fresh} />
     </section>
   );
@@ -191,15 +194,20 @@ export function BuildingDialog({ building: b, category, progress, xp, onEdit, on
 }
 
 /** The two pages on a phone. */
-export function Tabs({ inTown, added, onBoard, onTown }: { inTown: boolean; added: number; onBoard: () => void; onTown: () => void }) {
+export type Page = 'board' | 'town' | 'progress';
+export function Tabs({ page, added, onGo }: { page: Page; added: number; onGo: (page: Page) => void }) {
+  const tab = (to: Page) => ({ 'aria-current': page === to ? 'page' as const : undefined, onClick: () => onGo(to) });
   return (
     <nav className="tabs" aria-label="Pages">
-      <button aria-current={inTown ? undefined : 'page'} onClick={onBoard}>
+      <button {...tab('board')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h4v16H3zM10 4h4v11h-4zM17 4h4v7h-4z" fill="currentColor" /></svg>Board
       </button>
-      <button aria-current={inTown ? 'page' : undefined} onClick={onTown}>
+      <button {...tab('town')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 9 5l7 7v8h-5v-5H7v5H2zM18 20V9l-4-4 2-2 6 6v11z" fill="currentColor" /></svg>Town
         {added > 0 && <b aria-label={`${added} new`}>+{added}</b>}
+      </button>
+      <button {...tab('progress')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A5 5 0 0 1 13 15.9V18h4v3H7v-3h4v-2.1A5 5 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm-2 4v1a3 3 0 0 0 2 2.8V7zm14 0h-2v3.8A3 3 0 0 0 19 8z" fill="currentColor" /></svg>Progress
       </button>
     </nav>
   );

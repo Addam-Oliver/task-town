@@ -20,6 +20,8 @@ export type Task = {
   status: Status;
   position: number;
   completed_at: string | null;
+  /** How long you worked on it with the focus timer. */
+  focus_seconds: number;
   created_at: string;
 };
 

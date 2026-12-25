@@ -4,7 +4,7 @@ import type { Task } from '../src/types';
 
 const task = (id: string, position: number, status: Task['status'] = 'not_started'): Task => ({
   id, title: id, size: 'medium', due_date: null, due_time: null, repeats: null, previous_id: null, category_id: null, notes: '', checklist: [],
-  status, position, completed_at: null, created_at: '2026-01-01',
+  status, position, completed_at: null, focus_seconds: 0, created_at: '2026-01-01',
 });
 
 test('a card dropped between two others sorts between them', () => {

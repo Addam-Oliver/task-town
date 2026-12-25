@@ -3,9 +3,11 @@ import { Dialog } from './Dialog';
 import { celebrateBig } from './celebrate';
 import { StrikeDialog } from './FairPlay';
 import { STRIKES } from './fair';
+import { findBadge } from './badges';
+import { questText } from './quests';
 import { LevelsDialog, waitingText } from './LevelUp';
 import type { LevelsData } from './useLevels';
-import { goalReached, levelCost, MAX_FREEZES, news, plural, xpInLevel, type Progress } from './progress';
+import { goalReached, levelCost, MAX_FREEZES, news, plural, xpInLevel, type Party, type Progress } from './progress';
 import { deviceTimeZone, type ProgressData } from './useProgress';
 
 export function Stats({ data, levels }: { data: ProgressData; levels: LevelsData }) {
@@ -43,7 +45,7 @@ export function Stats({ data, levels }: { data: ProgressData; levels: LevelsData
       {data.struck && <StrikeDialog p={p} strikes={data.struck} onClose={data.closeStruck} />}
       {data.greeting && <GoalDialog p={p} data={data} />}
       {data.party?.level && <LevelDialog p={p} data={data} levels={levels} level={data.party.level} />}
-      {data.party?.goal && !data.party.level && <GoalBanner p={p} onEnd={data.endParty} />}
+      {data.party && !data.party.level && <PartyBanner key={JSON.stringify(data.party)} p={p} party={data.party} onEnd={data.endParty} />}
     </>
   );
 }
@@ -111,6 +113,7 @@ function StreakDialog({ p, data, onClose }: { p: Progress; data: ProgressData; o
         <li>If you miss a day with no freezes left, the streak starts again and you get 2 new freezes.</li>
         <li>Each new level gives you 1 freeze, up to {MAX_FREEZES}.</li>
         <li>Small tasks give 10 XP, medium 25 and large 50.</li>
+        <li>Three quests a day give 5, 10 and 15 XP extra.</li>
         {!p.is_head && <li>XP is for real work. A task gives none if you finish it within 10 minutes of making it, repeat it over and over, or type random letters. {STRIKES} of those in 7 days block your XP.</li>}
       </ul>
       <p className="hint">Your day ends at midnight, {p.time_zone.replaceAll('_', ' ')} time.</p>
@@ -138,6 +141,7 @@ function LevelDialog({ p, data, levels, level }: { p: Progress; data: ProgressDa
           {data.party?.freezeAdded ? '+1 streak freeze. ' : `Your freezes are full (${MAX_FREEZES}). `}
           Your XP already counts toward level {level + 1}.
         </p>
+        <Extras party={data.party} />
         {data.party?.goal && <p>You reached today's goal too. Your streak is {plural(p.streak, 'day')}.</p>}
         <button className="primary" onClick={data.endParty}>Back to my tasks</button>
       </div>
@@ -145,19 +149,30 @@ function LevelDialog({ p, data, levels, level }: { p: Progress; data: ProgressDa
   );
 }
 
-function GoalBanner({ p, onEnd }: { p: Progress; onEnd: () => void }) {
+/** What else you just earned: quests and badges. */
+function Extras({ party }: { party: Party | null }) {
+  return (
+    <>
+      {party?.quests?.map((q) => <span key={q.kind}>Quest done: {questText(q)}. <b>+{q.xp} XP</b></span>)}
+      {party?.badges?.map((id) => <span key={id}>New badge: <b>{findBadge(id)?.name ?? id}</b></span>)}
+    </>
+  );
+}
+
+function PartyBanner({ p, party, onEnd }: { p: Progress; party: Party; onEnd: () => void }) {
   const banner = useRef<HTMLDivElement>(null);
   useEffect(() => banner.current?.showPopover?.(), []); // above open dialogs too
+  const lines = (party.quests?.length ?? 0) + (party.badges?.length ?? 0);
   useEffect(() => {
     // Slightly later than the celebration of the task itself.
     const start = setTimeout(() => celebrateBig('goal'), 350);
-    const end = setTimeout(onEnd, 5000);
+    const end = setTimeout(onEnd, 5000 + lines * 1000);
     return () => { clearTimeout(start); clearTimeout(end); };
-  }, [onEnd]);
+  }, [onEnd, lines]);
   return (
     <div ref={banner} popover="manual" className="goal-banner" role="status">
-      <b>Today's goal reached!</b>
-      <span>{p.streak}-day streak</span>
+      {party.goal && <><b className="main">Today's goal reached!</b><span>{p.streak}-day streak</span></>}
+      <Extras party={party} />
     </div>
   );
 }

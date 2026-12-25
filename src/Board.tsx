@@ -23,28 +23,35 @@ import { LevelBanner, WelcomeDialog } from './LevelUp';
 import { BlockedBanner } from './FairPlay';
 import { PeopleDialog } from './People';
 import { ActiveLevel, LevelLook, LevelOverlay, safeMode } from './LevelParts';
-import { BuildingDialog, Tabs, TownBand, TownPage } from './Town';
+import { BuildingDialog, Tabs, TownBand, TownPage, type Page } from './Town';
+import { QuestChip, QuestsDialog } from './Quests';
+import { MyProgress } from './MyProgress';
+import { FocusBar, FocusDialog } from './Focus';
+import { useFocus } from './useFocus';
 import { buildTown, weekBegan } from './town';
 import { Card } from './Card';
 import { TaskDialog } from './TaskDialog';
 import { Categories } from './Categories';
 import type { Category, Task } from './types';
 
-/** The town is a page of its own, so the back button of a phone returns to the board. */
-function useTownPage() {
-  const [inTown, setInTown] = useState(() => history.state?.town === true);
+/** The town and the progress page are pages of their own, so the back button of a phone returns to the board. */
+function usePage() {
+  const read = (): Page => (['town', 'progress'].includes(history.state?.page) ? history.state.page : 'board');
+  const [page, setPage] = useState(read);
   useEffect(() => {
-    const moved = () => setInTown(history.state?.town === true);
+    const moved = () => setPage(read());
     addEventListener('popstate', moved);
     return () => removeEventListener('popstate', moved);
   }, []);
-  const visit = () => {
-    if (!inTown) history.pushState({ town: true }, '');
-    setInTown(true);
+  const go = (to: Page) => {
+    if (to === page) return;
+    if (to === 'board') return history.back();
+    if (page === 'board') history.pushState({ page: to }, '');
+    else history.replaceState({ page: to }, '');
+    setPage(to);
     scrollTo(0, 0);
   };
-  const leave = () => { if (inTown) history.back(); };
-  return { inTown, visit, leave };
+  return { page, go };
 }
 
 /** Draws the board again every minute, so a task turns late when its time has passed. */
@@ -61,6 +68,7 @@ export function Board({ user }: { user: User }) {
   const board = useBoard(score.refreshAfterMine, score.refreshQuietly);
   useSync(user.id, board.changed);
   const levels = useLevels(score);
+  const focus = useFocus(score, board);
   const look = safeMode ? undefined : LEVELS.get(score.progress?.active ?? 1);
   const [sound, changeSound] = useState(soundIsOn);
   const { tasks, categories } = board;
@@ -70,6 +78,7 @@ export function Board({ user }: { user: User }) {
   const [managing, setManaging] = useState(false);
   const [todayOpen, setTodayOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [questsOpen, setQuestsOpen] = useState(false);
   const [dragging, setDragging] = useState<Task | null>(null);
   const before = useRef<Task[]>([]);
 
@@ -96,7 +105,7 @@ export function Board({ user }: { user: User }) {
   const strikes = useMemo(() => new Set([...board.noXp, ...(progress?.strikes ?? []).map((s) => s.task_id)]), [board.noXp, progress?.strikes]);
   const without = useMemo(() => new Set([...strikes, ...board.rewards.filter((r) => r.xp === 0).map((r) => r.task_id)]), [strikes, board.rewards]);
   const town = useMemo(() => buildTown(tasks, board.rewards, newest, strikes), [tasks, board.rewards, newest, strikes]);
-  const { inTown, visit, leave } = useTownPage();
+  const { page, go } = usePage();
   const [visitId, setVisitId] = useState<string | null>(null);
   const visited = town.find((b) => b.id === visitId);
   const [added, setAdded] = useState(0); // finished since you last looked at the town, for the phone
@@ -175,9 +184,10 @@ export function Board({ user }: { user: User }) {
   }
 
   async function download() {
-    const { data: days } = await supabase.from('days').select('day,goal,finished,result').order('day');
+    const [{ data: days }, { data: more }] = await Promise.all([
+      supabase.from('days').select('day,goal,finished,result').order('day'), supabase.rpc('my_progress')]);
     const content = JSON.stringify({
-      app: 'Task Town', saved_at: new Date().toISOString(), categories, tasks, progress: score.progress, days, town: board.rewards,
+      app: 'Task Town', saved_at: new Date().toISOString(), categories, tasks, progress: score.progress, days, town: board.rewards, badges: more?.badges, focus: more?.focus,
     }, null, 2);
     const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
     const link = document.createElement('a');
@@ -198,11 +208,13 @@ export function Board({ user }: { user: User }) {
   }
 
   const view = score.progress && { tasks, categories, progress: score.progress };
-  const goToTown = () => { setAdded(0); visit(); };
+  const visit = (to: Page) => { if (to === 'town') setAdded(0); go(to); };
+  const goToTown = () => visit('town');
+  const timing = focus.running || focus.moment?.is === 'break';
 
   return (
     <ActiveLevel value={look}>
-    <div className="app" data-level={look?.number ?? 1}>
+    <div className={`app${timing ? ' timing' : ''}`} data-level={look?.number ?? 1}>
       <header>
         <div className="top">
           <h1>Task Town</h1>
@@ -210,6 +222,7 @@ export function Board({ user }: { user: User }) {
         </div>
         <nav className="filters" aria-label="Today and categories">
           <TodayChip tasks={tasks} onOpen={() => setTodayOpen(true)} />
+          <QuestChip quests={progress?.quests} onOpen={() => setQuestsOpen(true)} />
           {categories.length > 0 && (
             <button className="chip" aria-pressed={!activeFilter} onClick={() => setFilter(null)}>All</button>
           )}
@@ -248,20 +261,20 @@ export function Board({ user }: { user: User }) {
       <LevelBanner data={levels} />
       {levels.opened !== null && <WelcomeDialog level={levels.opened} onClose={levels.closeOpened} />}
       <LevelLook />
-      {inTown
-        ? progress && (
-          <TownPage town={town} categories={categories} onOpen={setVisitId} progress={progress} onBack={leave}
-            filter={categories.find((c) => c.id === activeFilter)} onWeekStart={score.setWeekStart} />
-        )
-        : <TownBand town={town} categories={categories} onOpen={setVisitId} newest={newest} onVisit={goToTown} />}
+      {page === 'board' && <TownBand town={town} categories={categories} onOpen={setVisitId} newest={newest} onVisit={goToTown} onProgress={() => go('progress')} />}
+      {page === 'town' && progress && (
+        <TownPage town={town} categories={categories} onOpen={setVisitId} progress={progress} onBack={() => go('board')}
+          filter={categories.find((c) => c.id === activeFilter)} onWeekStart={score.setWeekStart} />
+      )}
+      {page === 'progress' && progress && <MyProgress p={progress} onBack={() => go('board')} />}
 
       <DndContext sensors={sensors} collisionDetection={closestCorners}
         onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}
         onDragCancel={() => { setDragging(null); board.hold(false); board.preview(before.current); }}>
-        <main className="board" hidden={inTown}>
+        <main className="board" hidden={page !== 'board'}>
           {COLUMNS.map((column) => (
             <Column key={column.id} {...column} tasks={inColumn(visible, column.id)} categories={categories}
-              board={board} without={without} filter={activeFilter} onOpen={setOpenId} onMove={move}
+              board={board} without={without} filter={activeFilter} onOpen={setOpenId} onMove={move} onFocus={focus.choose} focusing={focus.running?.taskId}
               older={column.id === 'completed' ? tasks.length - onBoard.length : 0} onTown={goToTown} />
           ))}
         </main>
@@ -270,7 +283,8 @@ export function Board({ user }: { user: User }) {
         </DragOverlay>
       </DndContext>
 
-      <Tabs inTown={inTown} added={added} onBoard={leave} onTown={goToTown} />
+      <Tabs page={page} added={added} onGo={visit} />
+      <FocusBar data={focus} task={tasks.find((t) => t.id === focus.running?.taskId)} />
 
       {visited && progress && (
         <BuildingDialog building={visited} category={categories.find((c) => c.id === visited.task?.category_id)} progress={progress} xp={without.has(visited.id) ? 0 : undefined}
@@ -278,9 +292,11 @@ export function Board({ user }: { user: User }) {
       )}
       {open && (
         <TaskDialog key={open.id} task={open} categories={categories} weekStart={progress?.week_start ?? 0} onClose={() => setOpenId(null)}
-          onChange={(patch) => board.update(open.id, patch)}
+          onChange={(patch) => board.update(open.id, patch)} onFocus={() => { setOpenId(null); setTodayOpen(false); focus.choose(open.id); }}
           onDelete={() => { setOpenId(null); board.remove(open); }} />
       )}
+      {focus.open && <FocusDialog key={focus.moment?.is ?? 'running'} data={focus} tasks={tasks} onFinish={(task) => move(task, 'completed')} />}
+      {questsOpen && progress && <QuestsDialog p={progress} onClose={() => setQuestsOpen(false)} onBadges={() => { setQuestsOpen(false); go('progress'); }} />}
       {todayOpen && !open && (
         <TodayDialog tasks={tasks} categories={categories} onOpen={setOpenId} onMove={move} onClose={() => setTodayOpen(false)} />
       )}
@@ -309,10 +325,10 @@ const EMPTY: Record<Status, string> = {
 type ColumnProps = {
   id: Status; name: string; tasks: Task[]; categories: Category[]; board: BoardData; without: ReadonlySet<string>;
   filter: string | null; onOpen: (id: string) => void; onMove: (task: Task, status: Status) => void;
-  older: number; onTown: () => void;
+  older: number; onTown: () => void; onFocus: (id: string) => void; focusing?: string;
 };
 
-function Column({ id, name, tasks, categories, board, without, filter, onOpen, onMove, older, onTown }: ColumnProps) {
+function Column({ id, name, tasks, categories, board, without, filter, onOpen, onMove, older, onTown, onFocus, focusing }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <section ref={setNodeRef} className={`column ${id}${isOver ? ' over' : ''}`} aria-label={name}>
@@ -322,7 +338,7 @@ function Column({ id, name, tasks, categories, board, without, filter, onOpen, o
         <ul>
           {tasks.map((task) => (
             <SortableCard key={task.id} task={task} xp={without.has(task.id) ? 0 : undefined} category={categories.find((c) => c.id === task.category_id)}
-              onOpen={() => onOpen(task.id)} onMove={(status) => onMove(task, status)} />
+              onOpen={() => onOpen(task.id)} onMove={(status) => onMove(task, status)} onFocus={() => onFocus(task.id)} focusing={focusing === task.id} />
           ))}
         </ul>
       </SortableContext>
@@ -351,7 +367,7 @@ function QuickAdd({ onAdd }: { onAdd: (title: string) => void }) {
   );
 }
 
-type SortableProps = { task: Task; category?: Category; xp?: number; onOpen: () => void; onMove: (s: Status) => void };
+type SortableProps = { task: Task; category?: Category; xp?: number; onOpen: () => void; onMove: (s: Status) => void; onFocus: () => void; focusing: boolean };
 
 function SortableCard(props: SortableProps) {
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: props.task.id });

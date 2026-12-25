@@ -4,17 +4,18 @@ import { dateOf, explainDue, longDay, nextDayFor } from './logic';
 import { everyMonth, everyWeek, EVERY_DAY, hasDay, kindOf, nextDue, toggleDay, WEEKDAYS, weekdayOf, type Kind } from './repeat';
 import type { Patch } from './useBoard';
 import { XP } from './progress';
+import { duration } from './recap';
 import type { Category, Size, Step, Task } from './types';
 
 type Props = {
   task: Task; categories: Category[]; weekStart: number;
-  onChange: (patch: Patch) => void; onDelete: () => void; onClose: () => void;
+  onChange: (patch: Patch) => void; onDelete: () => void; onClose: () => void; onFocus: () => void;
 };
 
 /** The database may return the parts of a step in another order, so compare only their content. */
 const stepsKey = (steps: Step[]) => JSON.stringify(steps.map((s) => [s.id, s.text, s.done]));
 
-export function TaskDialog({ task, categories, weekStart, onChange, onDelete, onClose }: Props) {
+export function TaskDialog({ task, categories, weekStart, onChange, onDelete, onClose, onFocus }: Props) {
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes);
   const [steps, setSteps] = useState<Step[]>(task.checklist);
@@ -180,6 +181,13 @@ export function TaskDialog({ task, categories, weekStart, onChange, onDelete, on
           <button aria-label="Add step">+</button>
         </form>
       </fieldset>
+
+      {(!finished || task.focus_seconds >= 60) && (
+        <div className="row focus-row">
+          {!finished && <button className="secondary" onClick={onFocus}>Focus timer</button>}
+          <span>{task.focus_seconds >= 60 ? `Focused for ${duration(Math.floor(task.focus_seconds / 60))} so far` : 'Work on this task with a calm countdown'}</span>
+        </div>
+      )}
 
       <label className="field">Notes
         <textarea dir="auto" rows={4} value={notes} onChange={(e) => { setNotes(e.target.value); saveSoon({ notes: e.target.value }); }} />

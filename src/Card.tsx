@@ -2,6 +2,7 @@ import { COLUMNS, type Status } from './columns';
 import { describeDue } from './logic';
 import { repeatLabel } from './repeat';
 import { XP } from './progress';
+import { duration } from './recap';
 import { LevelCardExtra } from './LevelParts';
 import type { Category, Task } from './types';
 
@@ -14,9 +15,11 @@ type Props = {
   /** What a finished task really gave. Without it, the normal XP of its size. */
   xp?: number;
   onOpen?: () => void; onMove?: (status: Status) => void;
+  /** Opens the focus timer for this task. */
+  onFocus?: () => void; focusing?: boolean;
 };
 
-export function Card({ task, category, lifted, showColumn, xp, onOpen, onMove }: Props) {
+export function Card({ task, category, lifted, showColumn, xp, onOpen, onMove, onFocus, focusing }: Props) {
   const due = task.due_date && task.status !== 'completed' ? describeDue(task.due_date, task.due_time) : null;
   const done = task.checklist.filter((s) => s.done).length;
   return (
@@ -40,6 +43,12 @@ export function Card({ task, category, lifted, showColumn, xp, onOpen, onMove }:
         {task.repeats && task.status !== 'completed' && <span className="repeats">{repeatLabel(task.repeats)}</span>}
         {task.checklist.length > 0 && <span>{done}/{task.checklist.length} steps</span>}
         {task.notes.trim() && <span>Notes</span>}
+        {task.focus_seconds >= 60 && <span className="focused">{duration(Math.floor(task.focus_seconds / 60))} focused</span>}
+        {task.status === 'in_progress' && onFocus && (
+          <button className={`focus-start${focusing ? ' on' : ''}`} onClick={onFocus} aria-label={focusing ? `Open the focus timer of "${task.title}"` : `Focus on "${task.title}"`}>
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d={focusing ? 'M2.5 2h2.5v8h-2.5zM7 2h2.5v8H7z' : 'M3 1.5v9l7.5-4.5z'} fill="currentColor" /></svg>{focusing ? 'Focusing' : 'Focus'}
+          </button>
+        )}
       </div>
       {task.status === 'needs_approval' && (
         <div className="review">

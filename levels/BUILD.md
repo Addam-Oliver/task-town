@@ -32,6 +32,8 @@ To protect the owner's data and the app:
 - The neighborhood is seen forever, also while another level is in use. Draw it with SVG attributes only, never with classes from your `style.css`. `color` shows the task's category, so it must be the main color of every building. There can be hundreds of buildings, so keep each drawing under about 25 shapes and do not animate them.
 - Text needs good contrast (4.5 to 1). Titles can be long, and can be in Hebrew (right to left).
 - Respect `prefers-reduced-motion`. Animate only `transform` and `opacity`. No sound except through `play`.
+- The titles of `.town` and `.my-progress` stand directly on your page background, so give them a color that is easy to read there. The running timer (`.focus-bar`) uses the bottom left corner: put your own buttons elsewhere.
+- Do not change how quests, badges, the focus timer or the leaderboard work. The database decides them.
 - Write short, plain English in the app. Say nothing that shames the owner for unfinished work.
 
 ## The shape of a level
@@ -45,7 +47,7 @@ const level: Level = { number: N, name: 'Harbor town', news: 'One sentence about
 export default level;
 ```
 
-`number`, `name`, `news`, `css` and `neighborhood` are required. `src/levels/api.ts` explains each part. For styling, these classes are stable: `.app header`, `.top`, `.level`, `.bar`, `.stats`, `.stat`, `.filters`, `.chip`, `.today-chip`, `.today-list`, `.quiet`, `.level-banner` (also as `.level-banner.blocked`, a warning that must stay easy to see and read), `.town-band` (with `.sign`), `.town` (with `.neighborhood`, `.found`, `.week`), `.street`, `.lot`, `.tabs` (the phone's bottom bar), `.board`, `.column` (with `.not_started`, `.in_progress`, `.needs_approval`, `.completed`), `.card`, `.title`, `.tags`, `.review`, `.add`, `.empty`, `dialog`, `.sheet`, `.toast`.
+`number`, `name`, `news`, `css` and `neighborhood` are required. `src/levels/api.ts` explains each part. For styling, these classes are stable: `.app header`, `.top`, `.level`, `.bar`, `.stats`, `.stat`, `.filters`, `.chip`, `.today-chip`, `.today-list`, `.quest-chip`, `.quests`, `.focus-start`, `.focus-bar` (the running timer, it must stay easy to see), `.ring`, `.my-progress` (with `.records`, `.calendar`, `.friends`, `.weeks`, `.badges`), `.quiet`, `.level-banner` (also as `.level-banner.blocked`, a warning that must stay easy to see and read), `.town-band` (with `.sign`), `.town` (with `.neighborhood`, `.found`, `.week`), `.street`, `.lot`, `.tabs` (the phone's bottom bar), `.board`, `.column` (with `.not_started`, `.in_progress`, `.needs_approval`, `.completed`), `.card`, `.title`, `.tags`, `.review`, `.add`, `.empty`, `dialog`, `.sheet`, `.toast`.
 
 ## Steps
 

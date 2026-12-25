@@ -8,6 +8,8 @@ grant select on public.clock to authenticated;
 create or replace function private.today(tz text) returns date
   language sql stable set search_path = '' as $$ select day from public.clock $$;
 
+-- Quests give extra XP. They have their own tests (quests.sql), so there are none here.
+create or replace function private.give_quests(who uuid) returns void language sql as $$ $$;
 insert into private.approved_emails values ('a@test.dev'), ('b@test.dev');
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.dev'), ('00000000-0000-0000-0000-00000000000b', 'b@test.dev');

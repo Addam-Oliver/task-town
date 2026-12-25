@@ -14,6 +14,7 @@ let audio: AudioContext | undefined;
 const TUNES = {
   task: [659, 880],
   goal: [523, 659, 784, 1047],
+  focus: [392, 523, 659, 523, 784],
   level: [523, 659, 784, 1047, 784, 1047, 1319],
 };
 export function play(tune: keyof typeof TUNES) {

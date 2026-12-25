@@ -3,6 +3,8 @@
 do $$ begin
   if (select count(*) from auth.users) > 0 then raise exception 'This database has users. Stopping.'; end if;
 end $$;
+-- Quests give extra XP. They have their own tests (quests.sql), so there are none here.
+create or replace function private.give_quests(who uuid) returns void language sql as $$ $$;
 insert into private.approved_emails values ('a@test.dev'), ('b@test.dev');
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@test.dev'), ('00000000-0000-0000-0000-00000000000b', 'b@test.dev');

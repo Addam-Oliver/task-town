@@ -6,7 +6,7 @@ import type { Reward } from './town';
 import type { Category, Step, Task } from './types';
 
 const TASK_FIELDS =
-  'id,title,size,due_date,due_time,repeats,previous_id,category_id,notes,checklist,status,position,completed_at,created_at';
+  'id,title,size,due_date,due_time,repeats,previous_id,category_id,notes,checklist,status,position,completed_at,created_at,focus_seconds';
 
 /** Supabase returns at most 1000 rows at a time, and finished tasks add up over the years. */
 async function everything<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
@@ -251,13 +251,16 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
       id: crypto.randomUUID(), title, size: 'medium', due_date: null, due_time: null, repeats: null, previous_id: null, category_id: categoryId,
       notes: '', checklist: [], status: 'not_started',
       position: landingPosition(latest.current, 'not_started'),
-      completed_at: null, created_at: new Date().toISOString(),
+      completed_at: null, focus_seconds: 0, created_at: new Date().toISOString(),
     });
   }, [insert]);
 
   const move = useCallback((id: string, status: Status) => {
     update(id, { status, position: landingPosition(latest.current, status) });
   }, [update]);
+
+  /** Resolves when everything sent for this task so far was answered. */
+  const saved = useCallback((id: string) => queue.current.get(id) ?? Promise.resolve(), []);
 
   const remove = useCallback(async (task: Task) => {
     edits.current++;
@@ -318,7 +321,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
 
   return {
     tasks, categories, rewards, noXp, state, notice, setNotice, saving: saving > 0, failing,
-    load, changed, hold, add, update, preview, move, remove, saveCategory, removeCategory,
+    load, changed, hold, add, update, preview, move, saved, remove, saveCategory, removeCategory,
   };
 }
 

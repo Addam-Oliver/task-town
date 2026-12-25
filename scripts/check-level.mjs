@@ -79,7 +79,7 @@ const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ su
 function standIn(active) {
   const task = (i, title, status, size, more = {}) => ({
     id: `10000000-0000-4000-8000-00000000000${i}`, title, size, due_date: null, due_time: null, repeats: null, previous_id: null, category_id: null, notes: '', checklist: [],
-    status, position: i * 1000, completed_at: status === 'completed' ? new Date().toISOString() : null, created_at: '2026-12-01T00:00:00Z', ...more,
+    status, position: i * 1000, completed_at: status === 'completed' ? new Date().toISOString() : null, focus_seconds: 0, created_at: '2026-12-01T00:00:00Z', ...more,
   });
   const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   // A town with every kind of building in the old neighborhood and in the new one. Some tasks were deleted later.
@@ -94,11 +94,22 @@ function standIn(active) {
       task(1, 'Book dentist', 'not_started', 'small', { category_id: 'c2', due_date: day(0), repeats: 'days:135' }),
       task(2, 'לקנות מתנה ליום ההולדת של אמא', 'not_started', 'medium'),
       task(3, 'Write a rather long project summary with an unusually-long-word-in-the-middle-of-the-title for the team', 'in_progress', 'large',
-        { category_id: 'c1', due_date: day(-3), notes: 'x', checklist: [{ id: 'a', text: 'Outline', done: true }, { id: 'b', text: 'Draft', done: false }] }),
+        { category_id: 'c1', due_date: day(-3), notes: 'x', focus_seconds: 4500, checklist: [{ id: 'a', text: 'Outline', done: true }, { id: 'b', text: 'Draft', done: false }] }),
       task(4, 'Course assignment', 'needs_approval', 'large', { category_id: 'c1', due_date: day(1), due_time: '15:30:00' }),
       task(5, 'Pay electricity bill', 'completed', 'small', { category_id: 'c2' }),
     ],
-    score: { today: day(0), time_zone: 'UTC', week_start: 0, xp: 900, level: Math.max(N, 2), freezes: 3, goal: 5, finished: 1, streak: 6, frozen_unseen: 0, lost_unseen: 0, active, unlocked: Math.max(N, 2), build_started_at: null },
+    score: { today: day(0), time_zone: 'UTC', week_start: 0, xp: 900, level: Math.max(N, 2), freezes: 3, goal: 5, finished: 1, streak: 6, frozen_unseen: 0, lost_unseen: 0, active, unlocked: Math.max(N, 2), build_started_at: null,
+      quests: [{ kind: 'due', target: 1, xp: 5, have: 1, done: true }, { kind: 'focus', target: 25, xp: 10, have: 10, done: false }, { kind: 'large', target: 1, xp: 15, have: 0, done: false }],
+      badges: ['tasks-1', 'tasks-10', 'streak-3', 'level-2'], focus: null },
+    mine: {
+      counts: { tasks: 35, streak: 6, large: 11, day: 4, quests: 3, sweep: 0, focus: 75, morning: 6, rescue: 1, level: Math.max(N, 2) },
+      badges: Object.fromEntries(['tasks-1', 'tasks-10', 'streak-3', 'level-2', 'focus-60', 'large-5'].map((b, i) => [b, new Date(Date.now() - i * 864e5).toISOString()])),
+      days: Array.from({ length: 40 }, (_, i) => ({ day: day(i - 40), goal: 3, finished: [3, 4, 0, 1][i % 4], result: ['reached', 'reached', 'frozen', 'missed'][i % 4] })),
+      xp: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [day(i - 40), [75, 120, 0, 25][i % 4]])), focus: { [day(-1)]: 75 },
+    },
+    friends: { from: day(-3), shown: true, last: { name: 'Noa B.', me: false, xp: 410 }, people: [
+      { name: 'A friend with a really long first name K.', me: false, level: 4, xp: 1310, tasks: 41 }, { name: 'Test P.', me: true, level: Math.max(N, 2), xp: 275, tasks: 9 },
+      { name: 'נועה ב.', me: false, level: 1, xp: 90, tasks: 4 }, { name: 'Somebody', me: false, level: 1, xp: 0, tasks: 0 }] },
   };
 }
 
@@ -119,6 +130,11 @@ async function answer(route, data) {
     data.tasks.find((t) => t.id === body.task).checklist = body.mine;
     return send(body.mine);
   }
+  if (what === 'rpc/my_progress') return send(data.mine);
+  if (what === 'rpc/leaderboard') return send(data.friends);
+  if (what === 'rpc/show_me') { data.friends.shown = body.show; return send(data.friends); }
+  if (what === 'rpc/focus_start') data.score.focus = { id: 'f1', task_id: body.task, minutes: body.minutes, left: body.minutes * 60 };
+  if (what === 'rpc/focus_stop') data.score.focus = null;
   if (what.startsWith('rpc/')) {
     data.score.finished = data.tasks.filter((t) => t.status === 'completed').length;
     return send(data.score);
@@ -255,6 +271,37 @@ async function visit(label, level, width, height) {
     if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
     await d.getByRole('button', { name: 'Close', exact: true }).click();
   });
+  await step('the quests open and close', async () => {
+    await p.locator('.quest-chip').click();
+    const d = p.getByRole('dialog');
+    await d.getByText('Focus for 25 minutes').waitFor();
+    await p.waitForTimeout(250);
+    await picture('2-quests');
+    if (await d.locator('.quests li').count() !== 3) throw new Error('3 quests expected');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Close', exact: true }).click();
+  });
+  await step('the focus timer starts, stays in the corner and stops', async () => {
+    await card('Write a rather long').getByRole('button', { name: /^Focus on/ }).click();
+    const d = p.getByRole('dialog');
+    await d.getByRole('button', { name: /^25/ }).click();
+    await p.waitForTimeout(250);
+    await picture('2-focus-start');
+    await d.getByRole('button', { name: 'Start', exact: true }).click();
+    await d.getByRole('timer').waitFor();
+    await p.waitForTimeout(250);
+    await picture('2-focus');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Back to my board' }).click();
+    const bar = p.locator('.focus-bar');
+    await bar.getByText(/^2[45]:\d\d$/).waitFor();
+    await picture('2-focus-bar');
+    if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('the page scrolls sideways');
+    await bar.click();
+    await d.getByRole('button', { name: 'Stop the timer' }).click();
+    await bar.waitFor({ state: 'detached' });
+    await d.waitFor({ state: 'detached' });
+  });
   await step('move a task with its menu', async () => { await p.getByLabel('Move "Water the plants" to').selectOption('in_progress'); await inside(NAMES[1], 'Water the plants'); });
   if (!phone) {
     await step('drag a task', async () => {
@@ -311,6 +358,18 @@ async function visit(label, level, width, height) {
     await p.getByRole('button', { name: phone ? 'Board' : 'Back to the board', exact: true }).click();
     await p.locator('.board').waitFor();
     await columnsAreRight();
+  });
+  await step('my progress opens', async () => {
+    await p.getByRole('button', { name: phone ? 'Progress' : 'My progress', exact: true }).click();
+    await p.getByRole('region', { name: 'Friends this week' }).getByText('Test P. (you)').waitFor();
+    await p.getByRole('region', { name: 'Calendar' }).locator('.now').waitFor();
+    await p.getByRole('region', { name: 'Your weeks' }).getByText('This week').waitFor();
+    await p.getByRole('region', { name: 'Your badges' }).getByText('Getting going').waitFor();
+    await p.waitForTimeout(250);
+    if (shots) await p.screenshot({ path: join(shots, `${label}-8-progress.png`), fullPage: true });
+    if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('the page scrolls sideways');
+    await p.getByRole('button', { name: phone ? 'Board' : 'Back to the board', exact: true }).click();
+    await p.locator('.board').waitFor();
   });
   await step('everything was saved', () => {
     const now = Object.fromEntries(data.tasks.map((t) => [t.title, t.status]));

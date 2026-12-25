@@ -4,7 +4,7 @@ import type { Task } from '../src/types';
 
 const task = (id: string, more: Partial<Task> = {}): Task => ({
   id, title: id, size: 'medium', due_date: null, due_time: null, repeats: null, previous_id: null, category_id: null, notes: '', checklist: [],
-  status: 'completed', position: 0, completed_at: '2026-12-22T10:00:00Z', created_at: '2026-01-01', ...more,
+  status: 'completed', position: 0, completed_at: '2026-12-22T10:00:00Z', focus_seconds: 0, created_at: '2026-01-01', ...more,
 });
 const reward = (task_id: string, day: number, xp = 25, neighborhood = 1): Reward =>
   ({ task_id, xp, neighborhood, placed_at: `2026-12-${day}T10:00:00.5+00:00` });

@@ -51,6 +51,10 @@ header :focus-visible { outline-color: #ffe066; }
 .neighborhood { border-radius: 34px 34px 14px 14px; }
 .found li > button { color: var(--ink); }
 .town-top .secondary { background: #9ff0d2; }
+.my-progress .town-top { color: #fff; }
+.my-progress section { border-radius: 34px 34px 14px 14px; }
+.records li { border-radius: 24px 24px 24px 6px; }
+.focus-bar { border: 2px solid #7fd6e0; }
 dialog { border-radius: 40px 40px 16px 16px; }
 .toast { border: 2px solid #7fd6e0; }
 
@@ -93,7 +97,7 @@ dialog { border-radius: 40px 40px 16px 16px; }
   .tabs { background: #062a45; border-top-color: #ff8a70; }
   .tabs button { color: #cdeefa; border-radius: 99px; }
   .tabs [aria-current] { background: #9ff0d2; }
-  .town { padding-bottom: 96px; }
+  .town, .my-progress { padding-bottom: 96px; }
   .reef-button { right: 10px; bottom: calc(68px + env(safe-area-inset-bottom)); width: 54px; height: 54px; border-width: 3px; }
   .swimmer { display: none; }
 }

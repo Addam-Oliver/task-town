@@ -1,5 +1,6 @@
 import type { Size } from './types';
 import type { Strike } from './fair';
+import { newlyDone, type Quest } from './quests';
 
 /** The score as the database reports it (see supabase/migrations/0003_motivation.sql). */
 export type Progress = {
@@ -26,6 +27,11 @@ export type Progress = {
   /** The head account sees everybody, and how many blocked people wait for an answer. */
   is_head?: boolean;
   reports?: number;
+  /** Today's three quests, and every badge so far, oldest first. */
+  quests?: Quest[];
+  badges?: string[];
+  /** The running focus round, with the seconds that are left. */
+  focus?: { id: string; task_id: string; minutes: number; left: number } | null;
 };
 
 export const XP: Record<Size, number> = { small: 10, medium: 25, large: 50 };
@@ -45,7 +51,7 @@ export function xpInLevel({ xp, level }: Pick<Progress, 'xp' | 'level'>): number
 /** A day without a chosen goal counts as a goal of 1. */
 export const goalReached = (p: Progress) => p.finished >= (p.goal ?? 1);
 
-export type Party = { level?: number; freezeAdded?: boolean; goal?: boolean };
+export type Party = { level?: number; freezeAdded?: boolean; goal?: boolean; quests?: Quest[]; badges?: string[] };
 
 /** What deserves a big celebration, comparing the score before and after. */
 export function toCelebrate(before: Progress, after: Progress): Party | null {
@@ -56,7 +62,11 @@ export function toCelebrate(before: Progress, after: Progress): Party | null {
   }
   const reachedBefore = before.today === after.today && goalReached(before);
   if (goalReached(after) && !reachedBefore && after.finished > 0) party.goal = true;
-  return party.level || party.goal ? party : null;
+  const quests = before.today === after.today ? newlyDone(before.quests ?? [], after.quests ?? []) : [];
+  if (quests.length) party.quests = quests;
+  const badges = before.badges ? (after.badges ?? []).filter((b) => !before.badges!.includes(b)) : [];
+  if (badges.length) party.badges = badges;
+  return Object.keys(party).length ? party : null;
 }
 
 export const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
