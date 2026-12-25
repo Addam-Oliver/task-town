@@ -16,7 +16,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const JUST_OPENED = 'level-just-opened';
 function justOpened(): number | null {
   const level = Number(sessionStorage.getItem(JUST_OPENED));
-  return LEVELS.has(level) ? level : null;
+  return level > 1 && LEVELS.has(level) ? level : null; // nothing stored reads as 0
 }
 /** Test level 0 checks the building chain and is never shown. */
 const here = [...LEVELS.keys()].filter((n) => n > 1);
