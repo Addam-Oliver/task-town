@@ -15,7 +15,7 @@ export function StrikeDialog({ p, strikes, onClose }: { p: Progress; strikes: St
           {strikes.map((s) => <li key={s.task_id}><b dir="auto">{s.title}</b><span>{why(s.reasons)}</span></li>)}
         </ul>
         {blocked
-          ? <p>This was strike {STRIKES}. You cannot earn XP until the owner of this Task Town turns it back on. The owner was told, and can see the titles of these tasks. Your tasks, your goal and your streak still work.</p>
+          ? <p>You have {count} strikes. You cannot earn XP until the owner of this Task Town turns it back on. The owner was told, and can see the titles of these tasks. Your tasks, your goal and your streak still work.</p>
           : <p>Strike {count} of {STRIKES}. With {STRIKES} strikes in 7 days your XP is blocked. Was it a mistake? Move the task back out of Completed, and the strike is gone.</p>}
         <button className="primary" onClick={onClose}>Back to my tasks</button>
       </div>

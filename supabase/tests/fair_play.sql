@@ -108,7 +108,7 @@ set role authenticated;
 do $$ begin
   perform expect('people cannot give themselves XP', refused('update progress set xp_blocked_at = null') and refused('update rewards set xp = 50')
     and refused('delete from strikes') and refused('insert into private.head_accounts values (auth.uid())') and refused('select private.unblock_xp(gen_random_uuid(), true)'), true);
-  perform expect('nor use the head account''s buttons', refused('select head_overview()') and refused('select head_xp(auth.uid(), ''on'')') and refused('select head_person(''z@test.dev'', true)'), true);
+  perform expect('nor use the head account''s buttons', refused('select head_overview()') and refused('select head_xp(auth.uid(), ''on'')') and refused('select head_person(''z@test.dev'', true)') and refused('select head_test_phone()'), true);
   perform expect('nor read the messages', refused('select claim_reports()') and refused('select message_settings()') and refused('select report_id from strikes'), true);
   perform expect('they see their own strikes', (select count(*) from strikes) > 0, true);
 end $$;
@@ -121,10 +121,23 @@ do $$ declare v jsonb; t text; begin
   v := claim_reports();
   perform expect('the message says who and why', (v -> 0 ->> 'name') || '/' || (v -> 0 ->> 'person') || '/' || (v -> 0 #>> '{tasks,0,reasons,0}'), 'Bo Cheater/b@test.dev/same');
   perform expect('it is handed out once', claim_reports(), '[]'::jsonb);
-  perform report_sent((v -> 0 ->> 'id')::uuid, false, true, 'no key');
+  perform report_emailed((v -> 0 ->> 'id')::uuid, 'no key');
   update private.reports set attempted_at = now() - interval '5 minutes';
   v := claim_reports();
-  perform expect('and what failed is tried again', (v -> 0 ->> 'email') || (v -> 0 ->> 'push'), 'truefalse');
+  perform expect('and what failed is tried again', jsonb_array_length(v), 1);
+  perform report_emailed((v -> 0 ->> 'id')::uuid, null);
+  update private.reports set attempted_at = now() - interval '9 hours';
+  perform expect('and what was sent is not', claim_reports(), '[]'::jsonb);
+
+  perform expect('the phone message left once, with the button', (select count(*) from net.calls where url like '%ntfy.sh%' and body #>> '{title}' = 'Bo Cheater''s XP is blocked'
+    and body #>> '{message}' like '6 tasks %' and body #>> '{actions,0,url}' = 'https://task-town-gamma.vercel.app/?xp-on=' || (v -> 0 ->> 'token')), 1::bigint);
+  perform expect('without an email address or a task title', (select count(*) from net.calls where url like '%ntfy.sh%' and body::text ~* '(@|drink|sdf)'), 0::bigint);
+  insert into net._http_response (id, status_code, content) select push_request, 429, 'limit reached' from private.reports;
+  update private.reports set push_attempted_at = now() - interval '5 minutes'; perform private.send_reports();
+  perform expect('a refused one is sent again', (select count(*) from net.calls where url like '%ntfy.sh%'), 2::bigint);
+  insert into net._http_response (id, status_code) select push_request, 200 from private.reports; perform private.send_reports();
+  update private.reports set push_attempted_at = now() - interval '9 hours'; perform private.send_reports();
+  perform expect('until it arrives', (select count(*) from net.calls where url like '%ntfy.sh%') || '/' || (select count(*) from private.reports where pushed_at is not null), '2/1');
   perform expect('it goes to the head account', message_settings() -> 'to', '["a@test.dev"]'::jsonb);
   perform expect('a wrong link does nothing', turn_xp_on('nope') ->> 'state', 'unknown');
   perform set_config('test.token', v -> 0 ->> 'token', false);
@@ -164,6 +177,7 @@ do $$ declare v jsonb; begin
   perform expect('the head account sees everybody', jsonb_array_length(v -> 'people') || '/' || jsonb_array_length(v -> 'waiting'), '6/0');
   perform expect('blocked people first', v #>> '{people,0,xp_blocked_at}' is not null, true);
   perform expect('it hears how many wait', st('reports'), '2');
+  perform expect('and sees the streak with today in it', (select x ->> 'streak' from jsonb_array_elements(v -> 'people') x where x ->> 'email' = 'd@test.dev'), '1');
   v := head_xp('00000000-0000-0000-0000-00000000000d', 'mistake');
   perform expect('three made-up tasks in a row are fine for the head account', finish('asdf', '0') || finish('asdf', '0') || finish('asdf', '0') || st('xp'), 'finefinefine75');
 end $$;
@@ -207,6 +221,7 @@ do $$ declare v jsonb; begin
   v := head_person(' New@Test.dev ', true);
   perform expect('it can add people', v -> 'waiting', '["new@test.dev"]'::jsonb);
   perform expect('a wrong address is refused', refused('select head_person(''nobody'', true)'), true);
+  perform expect('it can send itself a test', head_test_phone(), true);
   v := head_person('new@test.dev', false);
   perform expect('and remove somebody who never came', v -> 'waiting', '[]'::jsonb);
   perform expect('but nobody who has a board', refused('select head_person(''b@test.dev'', false)'), true);

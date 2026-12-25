@@ -109,14 +109,15 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
         const { data, error } = await save(task);
         Object.assign(error ? failed : fresh, error ? patch : data);
       } else {
-        if (Object.keys(rest).length) {
-          const { data, error } = await save(rest);
-          Object.assign(error ? failed : fresh, error ? rest : data);
-        }
+        // The checklist goes first: finishing a repeating task copies the saved one to the next task.
         if (checklist) {
           const { data, error } = await supabase.rpc('save_steps', { task: id, base: stepsBase ?? [], mine: checklist });
-          if (error) Object.assign(failed, { checklist, stepsBase });
+          if (error) Object.assign(failed, patch);
           else if (data) fresh.checklist = data as Step[];
+        }
+        if (!Object.keys(failed).length && Object.keys(rest).length) {
+          const { data, error } = await save(rest);
+          Object.assign(error ? failed : fresh, error ? rest : data);
         }
       }
       // Finishing a repeating task, or undoing that, also adds or removes the next one.

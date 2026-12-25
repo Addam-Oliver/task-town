@@ -29,10 +29,11 @@ export function PeopleDialog({ news, onChanged, onClose }: { news: number; onCha
   }
   async function sendTest() {
     setTest('Sending...');
-    const { data, error } = await supabase.functions.invoke('send-reports', { body: { test: true } });
-    if (error || !data) return setTest('The test could not be sent. Try again later.');
-    setTest(`${data.email ? (/RESEND_API_KEY/.test(data.email) ? 'Gmail is not connected yet.' : 'The email was not sent.') : 'The email is on its way.'} ${
-      data.phone ? 'The phone message was not sent.' : 'The phone message is on its way.'}`);
+    const [mail, phone] = await Promise.all([
+      supabase.functions.invoke('send-reports', { body: { test: true } }), supabase.rpc('head_test_phone')]);
+    const problem = mail.error || !mail.data ? 'unknown' : mail.data.problem;
+    setTest(`${!problem ? 'The email is on its way.' : /RESEND_API_KEY/.test(problem) ? 'Gmail is not connected yet.' : 'The email was not sent.'} ${
+      phone.error ? 'The phone message was not sent.' : 'The phone message is on its way.'}`);
   }
 
   return (

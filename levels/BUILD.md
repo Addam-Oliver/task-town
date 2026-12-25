@@ -45,7 +45,7 @@ const level: Level = { number: N, name: 'Harbor town', news: 'One sentence about
 export default level;
 ```
 
-`number`, `name`, `news`, `css` and `neighborhood` are required. `src/levels/api.ts` explains each part. For styling, these classes are stable: `.app header`, `.top`, `.level`, `.bar`, `.stats`, `.stat`, `.filters`, `.chip`, `.today-chip`, `.today-list`, `.quiet`, `.level-banner`, `.town-band` (with `.sign`), `.town` (with `.neighborhood`, `.found`, `.week`), `.street`, `.lot`, `.tabs` (the phone's bottom bar), `.board`, `.column` (with `.not_started`, `.in_progress`, `.needs_approval`, `.completed`), `.card`, `.title`, `.tags`, `.review`, `.add`, `.empty`, `dialog`, `.sheet`, `.toast`.
+`number`, `name`, `news`, `css` and `neighborhood` are required. `src/levels/api.ts` explains each part. For styling, these classes are stable: `.app header`, `.top`, `.level`, `.bar`, `.stats`, `.stat`, `.filters`, `.chip`, `.today-chip`, `.today-list`, `.quiet`, `.level-banner` (also as `.level-banner.blocked`, a warning that must stay easy to see and read), `.town-band` (with `.sign`), `.town` (with `.neighborhood`, `.found`, `.week`), `.street`, `.lot`, `.tabs` (the phone's bottom bar), `.board`, `.column` (with `.not_started`, `.in_progress`, `.needs_approval`, `.completed`), `.card`, `.title`, `.tags`, `.review`, `.add`, `.empty`, `dialog`, `.sheet`, `.toast`.
 
 ## Steps
 

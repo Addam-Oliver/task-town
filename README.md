@@ -10,9 +10,13 @@ Opened as a file, the app uses email and password. On a web address, the app sho
 
 ## Approve another account
 
-Run this in the Supabase SQL editor, in lower case:
+The head account opens People in the app and enters the person's Google email. Without a head account, run this in the Supabase SQL editor, in lower case:
 
     insert into private.approved_emails (email) values ('name@example.com');
+
+To make somebody the head account, after their first login:
+
+    insert into private.head_accounts select id from auth.users where lower(email) = 'name@example.com';
 
 ## Switch on Google login
 
@@ -37,7 +41,17 @@ Needs Node.js 22 or newer.
 - Open screens stay in step (`0005_sync.sql`, `src/useSync.ts`). After a saved change the database sends "something changed", without any task text, to that account's private channel. Each screen then loads the newest data, but never while you drag or while something is being saved.
 - Finishing a repeating task makes the database add the next one (`0008_repeat_and_steps.sql`). `src/repeat.ts` has the same date rule, so the app can say when it is due. Change both together: their tests share the same examples.
 - Checklists are saved with `save_steps`, which adds this screen's changes to what is saved, so two screens can change one checklist at the same moment.
-- `supabase/tests` checks the scoring, level, syncing, town, due time and repeat rules. Run each file only on an empty, throwaway database that has the migrations.
+- `supabase/tests` checks the scoring, fair play, level, syncing, town, due time and repeat rules. Run each file only on an empty, throwaway database that has the migrations.
+
+## Fair play
+
+The database judges every finished task (`private.suspicions` in `0010_fair_play.sql`, texts in `src/fair.ts`). A task that looks made up only for points gives 0 XP and a strike, and the app says why. Moving it back out of Completed removes the strike. It looks at random letters, titles that say nothing, tasks finished within 10 minutes of making them (30 for a large one), the same task again and again, a repeating task done before its day, the same task with another number, many new tasks in a few minutes, and more than 30 tasks in a day.
+
+The third strike within 7 days blocks all XP and takes back what the same trick earned before. Tasks, goal, streak and town keep working. The head account is never judged. It hears about a block in the app, by email and on the phone, each with a button that turns XP back on. In People it can also give the XP back when it was a mistake, or block somebody itself. It sees the titles of tasks with a strike, and nothing else of other people's boards.
+
+- Email: the Edge Function `send-reports` sends it with Resend. It needs the secret `RESEND_API_KEY`. The sender address `onboarding@resend.dev` only reaches the address the Resend account was made with, so make that account with the head account's email.
+- Phone: the database sends it to a random channel of ntfy (`0012_phone_from_database.sql`). People shows the name of the channel. The message has a name in it, but no email address and no task titles.
+- `private.reports` shows what was sent, and `last_error` why something was not. Every 5 minutes the database tries again.
 
 ## Levels that build themselves
 
