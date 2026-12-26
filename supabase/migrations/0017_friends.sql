@@ -160,7 +160,7 @@ create index sent_tasks_from on private.sent_tasks (from_id, sent_at);
    The app chooses the id, so that sending twice gives one task. The accepted task has the same id. */
 create function public.give_task(id uuid, friend uuid, from_board uuid default null, task jsonb default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare me uuid := auth.uid(); t public.tasks; began timestamptz;
+declare me uuid := auth.uid(); t public.tasks; began timestamptz; steps jsonb;
 begin
   if me is null then raise exception 'Not logged in'; end if;
   if exists (select 1 from private.sent_tasks s where s.id = give_task.id and s.from_id = me) then return private.summary(me); end if;
@@ -182,8 +182,11 @@ begin
     t.due_date := (task ->> 'due_date')::date; t.due_time := case when task ->> 'due_date' is not null then (task ->> 'due_time')::time end;
     t.checklist := coalesce(task -> 'checklist', '[]');
   end if;
+  -- Only real steps travel to somebody else, whatever a browser sent.
+  select coalesce(jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'text', left(coalesce(e ->> 'text', ''), 500), 'done', coalesce(e -> 'done' = 'true', false)) order by n), '[]')
+    into steps from jsonb_array_elements(t.checklist) with ordinality x(e, n) where jsonb_typeof(e) = 'object' and n <= 100;
   insert into private.sent_tasks (id, from_id, to_id, title, size, notes, due_date, due_time, checklist, own, made_at)
-    values (give_task.id, me, friend, t.title, t.size, left(t.notes, 10000), t.due_date, t.due_time, t.checklist, case when from_board is not null then to_jsonb(t) end, coalesce(began, now()));
+    values (give_task.id, me, friend, t.title, t.size, left(t.notes, 10000), t.due_date, t.due_time, steps, case when from_board is not null then to_jsonb(t) end, coalesce(began, now()));
   if from_board is not null then delete from public.tasks where tasks.id = from_board and user_id = me; end if;
   perform private.tell(friend);
   return private.summary(me);
@@ -267,6 +270,7 @@ begin
   perform private.tell(s.from_id);
   return null;
 end $$;
+
 /* When the account of the friend is removed, the giver gets the open tasks back. */
 create function private.friend_left() returns trigger
 language plpgsql security definer set search_path = '' as $$

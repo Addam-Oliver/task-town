@@ -167,6 +167,12 @@ select refused('a finished task too', $$select public.give_task(n(10), u('a'), f
 select refused('not the task of somebody else', $$select public.give_task(n(10), u('c'), from_board => n(50))$$, 'not on your board');
 select refused('not to somebody who is no friend', $$select public.give_task(n(10), u('d'), from_board => n(61))$$, 'friends');
 select refused('not without a title', $$select public.give_task(n(10), u('a'), task => '{"title": " "}')$$, 'title');
+select refused('not with a checklist that is no list', $$select public.give_task(n(10), u('a'), task => '{"title": "x", "checklist": {"a": 1}}')$$);
+select give_task(n(13), u('a'), task => '{"title": "Strange steps", "checklist": [null, 5, "x", {"text": "Real", "done": true}, {"done": "yes", "more": {}}]}');
+reset role;
+select expect('only real steps travel', (select string_agg((s ->> 'text') || (s ->> 'done') || (select count(*) from jsonb_object_keys(s)), ',') from private.sent_tasks, jsonb_array_elements(checklist) s where id = n(13)), 'Realtrue3,false3');
+set role authenticated;
+select take_back(n(13));
 select refused('not with a strange size', $$select public.give_task(n(10), u('a'), task => '{"title": "x", "size": "huge"}')$$, 'size');
 select give_task(n(11), u('a'), from_board => n(61));
 select as_user('a'); select answer_task(n(11), true);
