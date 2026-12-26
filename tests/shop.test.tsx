@@ -41,8 +41,8 @@ test('a pet grows and learns', () => {
 });
 
 test('things stay inside the park', () => {
-  expect(inPark(-20, 500)).toEqual({ x: 0, y: 360 });
-  expect(inPark(1300.4, 3)).toEqual({ x: 1200, y: 40 });
+  expect(inPark(-20, 500)).toEqual({ x: 30, y: 360 });
+  expect(inPark(1300.4, 3)).toEqual({ x: 1170, y: 40 });
   expect(inPark(100.6, 200.2)).toEqual({ x: 101, y: 200 });
 });
 

@@ -113,7 +113,7 @@ export function Park({ p, shop, arrange, onArrange, onShop, onPet }: {
     const el = view.current!;
     const from = el.scrollLeft / scale + 70, to = (el.scrollLeft + el.clientWidth) / scale - 70;
     let best: Spot = { x: (from + to) / 2, y: 250 }, room = -1;
-    for (let i = 0; i <= 12; i++) for (const y of [245, 285, 325]) {
+    for (const i of [4, 8, 6, 2, 10, 5, 7, 3, 9, 1, 11, 0, 12]) for (const y of [285, 245, 325]) {
       const x = from + ((to - from) * i) / 12;
       const near = Math.min(400, ...placed.map((o) => Math.hypot(o.x! - x, (o.y! - y) * 1.5)));
       if (near > room + 1) { room = near; best = { x, y }; }

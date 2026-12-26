@@ -450,7 +450,7 @@ dialog:has(.shop) { width: min(760px, calc(100% - 24px)); }
 .choose-pet { display: grid; gap: 14px; } .animals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .animals button { display: grid; justify-items: center; background: #fff; border: 3px solid transparent; padding: 4px 0 6px; font-size: 15px; min-width: 0; } .animals [aria-pressed=true] { border-color: var(--accent); }
 .animals svg { max-width: 100%; }
 
-.park-part { margin: 0; } .park-part h3 { align-items: center; } .park-part h3 .park-buttons { display: flex; align-items: center; gap: 4px; font-weight: 800; } .park-buttons .secondary, .park-buttons .primary { padding: 7px 14px; }
+.park-part { margin: 0; } .park-part h3 { align-items: center; } .park-part h3 .park-buttons { display: flex; align-items: center; gap: 4px; font-weight: 800; } .park-buttons .secondary, .park-buttons .primary { padding: 7px 14px; } .park-part h3 .link span { font: inherit; color: inherit; }
 .park { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; } .park-size { overflow: hidden; } .park-world { position: relative; transform-origin: 0 0; }
 .park-land { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .thing { position: absolute; padding: 0; border-radius: 8px; cursor: default; pointer-events: none; } .thing svg { display: block; overflow: visible; }

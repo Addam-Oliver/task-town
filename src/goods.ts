@@ -24,9 +24,9 @@ export const findGood = (kind: string) => byKind.get(kind);
 export type Thing = { id: string; kind: string; price: number; x: number | null; y: number | null; flipped: boolean; worn: boolean };
 
 /** The park: things stand on their lower edge, and what stands lower is in front. */
-export const PARK = { width: 1200, height: 360, top: 40 };
+export const PARK = { width: 1200, height: 360, top: 40, side: 30 };
 export const inPark = (x: number, y: number) => ({
-  x: Math.round(Math.min(PARK.width, Math.max(0, x))), y: Math.round(Math.min(PARK.height, Math.max(PARK.top, y))),
+  x: Math.round(Math.min(PARK.width - PARK.side, Math.max(PARK.side, x))), y: Math.round(Math.min(PARK.height, Math.max(PARK.top, y))),
 });
 
 export type Animal = 'cat' | 'dog' | 'bunny' | 'fox' | 'panda' | 'penguin' | 'dragon' | 'unicorn';
