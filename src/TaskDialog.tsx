@@ -5,17 +5,20 @@ import { everyMonth, everyWeek, EVERY_DAY, hasDay, kindOf, moveTo, nextDue, togg
 import type { Patch } from './useBoard';
 import { XP } from './progress';
 import { duration } from './recap';
+import { GiveRow } from './Friends';
+import type { FriendName } from './friends';
 import type { Category, Size, Step, Task } from './types';
 
 type Props = {
   task: Task; categories: Category[]; weekStart: number;
   onChange: (patch: Patch) => void; onDelete: () => void; onClose: () => void; onFocus: () => void;
+  friends: readonly FriendName[]; onGive: (friend: FriendName) => Promise<string | null>;
 };
 
 /** The database may return the parts of a step in another order, so compare only their content. */
 const stepsKey = (steps: Step[]) => JSON.stringify(steps.map((s) => [s.id, s.text, s.done]));
 
-export function TaskDialog({ task, categories, weekStart, onChange, onDelete, onClose, onFocus }: Props) {
+export function TaskDialog({ task, categories, weekStart, onChange, onDelete, onClose, onFocus, friends, onGive }: Props) {
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes);
   const [steps, setSteps] = useState<Step[]>(task.checklist);
@@ -96,6 +99,7 @@ export function TaskDialog({ task, categories, weekStart, onChange, onDelete, on
 
   return (
     <Dialog label="Edit task" onClose={onClose}>
+      {task.given_by && <p className="given-by">From <b dir="auto">{task.given_by}</b></p>}
       <label className="field">Title
         <input className="big" dir="auto" maxLength={300} value={title}
           onChange={(e) => { setTitle(e.target.value); if (e.target.value.trim()) saveSoon({ title: e.target.value.trim() }); }}
@@ -185,12 +189,14 @@ export function TaskDialog({ task, categories, weekStart, onChange, onDelete, on
         </div>
       )}
 
+      {!finished && !task.repeats && !task.given_by && <GiveRow friends={friends} onGive={(friend) => { saveNow(); return onGive(friend); }} />}
+
       <label className="field">Notes
         <textarea dir="auto" rows={4} value={notes} onChange={(e) => { setNotes(e.target.value); saveSoon({ notes: e.target.value }); }} />
       </label>
 
       <footer>
-        <button className="danger" onClick={() => { pending.current = {}; onDelete(); }}>Delete task</button>
+        <button className="danger" onClick={() => { pending.current = {}; onDelete(); }}>{task.given_by && !finished ? 'Give it back' : 'Delete task'}</button>
         <span>Saves by itself</span>
         <button className="primary" onClick={onClose}>Done</button>
       </footer>

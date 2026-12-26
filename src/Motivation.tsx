@@ -151,11 +151,12 @@ function LevelDialog({ p, data, levels, level }: { p: Progress; data: ProgressDa
   );
 }
 
-/** What else you just earned: quests, badges, the prize for the monster and a bigger pet. */
+/** What else you just earned: the team goal, quests, badges, the prize for the monster and a bigger pet. */
 function Extras({ p, party }: { p: Progress; party: Party | null }) {
   const stage = party?.petStage !== undefined && STAGES[party.petStage];
   return (
     <>
+      {party?.team && <><b className="main">Team goal reached!</b><span>{party.team.done} tasks together. {party.team.mine > 0 ? <b>{party.team.coins} coins for you</b> : `Finish one this week for your ${party.team.coins} coins`}</span></>}
       {party?.monster && <><b className="main">You beat {monsterName(party.monster.kind)}!</b><span>A trophy and <b>{party.monster.coins} coins</b> for you</span></>}
       {stage && p.pet && <span><b dir="auto">{p.pet.name}</b> grew and learned a new trick: <b>{TRICKS[stage.trick].toLowerCase()}</b></span>}
       {party?.quests?.map((q) => <span key={q.kind}>Quest done: {questText(q)}. <b>+{q.xp} XP</b></span>)}
@@ -167,7 +168,7 @@ function Extras({ p, party }: { p: Progress; party: Party | null }) {
 function PartyBanner({ p, party, onEnd }: { p: Progress; party: Party; onEnd: () => void }) {
   const banner = useRef<HTMLDivElement>(null);
   useEffect(() => banner.current?.showPopover?.(), []); // above open dialogs too
-  const lines = (party.quests?.length ?? 0) + (party.badges?.length ?? 0) + (party.monster ? 2 : 0) + (party.petStage ? 1 : 0);
+  const lines = (party.quests?.length ?? 0) + (party.badges?.length ?? 0) + (party.monster ? 2 : 0) + (party.team ? 2 : 0) + (party.petStage ? 1 : 0);
   useEffect(() => {
     // Slightly later than the celebration of the task itself.
     const start = setTimeout(() => celebrateBig('goal'), 350);

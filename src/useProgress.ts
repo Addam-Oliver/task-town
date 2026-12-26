@@ -17,12 +17,15 @@ export function useProgress(userId: string) {
   /** Something to celebrate that a quiet refresh saw first. If you did it on this screen, the refresh
    *  after your own change follows within moments and celebrates it after all. */
   const seenQuietly = useRef<{ party: Party; at: number } | null>(null);
+  /** Why the last request was refused. */
+  const problem = useRef<string | null>(null);
   const skipKey = `goal-skipped-${userId}`;
 
   /** Requests run one after another, so an older answer never replaces a newer one. */
   const ask = useCallback((name: string, args: object, why?: 'elsewhere' | 'mine'): Promise<Progress | null> => {
     const run = queue.current.then(async () => {
       const { data, error } = await supabase.rpc(name, args);
+      problem.current = error?.message ?? null;
       if (error || !data) return null;
       const next = data as Progress;
       const found = latest.current && toCelebrate(latest.current, next);
@@ -33,7 +36,9 @@ export function useProgress(userId: string) {
       if (noted.length) setNoticed(noted);
       if (strikes.length && !next.is_head) setStruck(strikes);
       if (why === 'elsewhere') {
-        if (found) seenQuietly.current = { party: found, at: Date.now() };
+        const { team, ...own } = found ?? {};
+        if (team) setParty({ team }); // a friend did the last task
+        if (Object.keys(own).length) seenQuietly.current = { party: own, at: Date.now() };
         return next;
       }
       const missed = why === 'mine' && seenQuietly.current;
@@ -112,6 +117,7 @@ export function useProgress(userId: string) {
   const choosePet = useCallback(async (animal: string, called: string) => (await ask('choose_pet', { animal, called })) !== null, [ask]);
 
   return {
+    ask, problem,
     buy, sell, wear, choosePet,
     startFocus, stopFocus,
     progress, party, struck, noticed, greeting, refresh, refreshAfterMine, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,

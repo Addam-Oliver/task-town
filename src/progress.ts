@@ -2,6 +2,7 @@ import type { Size } from './types';
 import type { Strike } from './fair';
 import { newlyDone, type Quest } from './quests';
 import { stageOf, type Monster, type Pet } from './goods';
+import type { Cheer, FriendName, Gift, Given, Team } from './friends';
 
 /** The score as the database reports it (see supabase/migrations/0003_motivation.sql). */
 export type Progress = {
@@ -39,6 +40,13 @@ export type Progress = {
   coins?: number;
   pet?: Pet | null;
   monster?: Monster | null;
+  /** The goal of this week for everybody together, who you can cheer, and what friends sent you. */
+  team?: Team | null;
+  friends?: FriendName[];
+  cheers?: Cheer[];
+  inbox?: Gift[];
+  /** News about tasks you gave. */
+  answers?: Given[];
 };
 
 export const XP: Record<Size, number> = { small: 10, medium: 25, large: 50 };
@@ -60,7 +68,9 @@ export const goalReached = (p: Progress) => p.finished >= (p.goal ?? 1);
 
 export type Party = { level?: number; freezeAdded?: boolean; goal?: boolean; quests?: Quest[]; badges?: string[];
   /** The monster you just beat, and the size your pet just reached (see STAGES). */
-  monster?: Monster; petStage?: number };
+  monster?: Monster; petStage?: number;
+  /** Everybody together just reached the goal of the week. */
+  team?: Team };
 
 /** What deserves a big celebration, comparing the score before and after. */
 export function toCelebrate(before: Progress, after: Progress): Party | null {
@@ -77,6 +87,7 @@ export function toCelebrate(before: Progress, after: Progress): Party | null {
   if (badges.length) party.badges = badges;
   if (after.monster?.beaten && before.monster && !(before.monster.beaten && before.monster.week === after.monster.week)) party.monster = after.monster;
   if (before.pet && after.pet && stageOf(after.pet.grown) > stageOf(before.pet.grown)) party.petStage = stageOf(after.pet.grown);
+  if (after.team?.reached && before.team?.week === after.team.week && !before.team.reached) party.team = after.team;
   return Object.keys(party).length ? party : null;
 }
 

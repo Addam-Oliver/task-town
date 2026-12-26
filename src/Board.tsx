@@ -35,6 +35,9 @@ import { LivePet, PetDialog } from './Pet';
 import { MonsterChip, MonsterDialog } from './Monster';
 import { Park } from './Park';
 import { useShop } from './useShop';
+import { FriendNews, GiftBanner, GiftsDialog, TeamChip } from './Friends';
+import { whyNot } from './friends';
+import { useFriends } from './useFriends';
 import { useFocus } from './useFocus';
 import { buildTown, weekBegan } from './town';
 import { Card } from './Card';
@@ -81,6 +84,7 @@ export function Board({ user }: { user: User }) {
   const levels = useLevels(score);
   const focus = useFocus(score, board);
   const shop = useShop(score, board);
+  const friends = useFriends(score, board);
   const look = safeMode ? undefined : LEVELS.get(score.progress?.active ?? 1);
   const [sound, changeSound] = useState(soundIsOn);
   const { tasks, categories } = board;
@@ -96,6 +100,8 @@ export function Board({ user }: { user: User }) {
   const [petOpen, setPetOpen] = useState(false);
   const [monsterOpen, setMonsterOpen] = useState(false);
   const [arrange, setArrange] = useState(false);
+  const [giftsOpen, setGiftsOpen] = useState(false);
+  const [toFriends, setToFriends] = useState(false); // which part of the progress page to show first
   const [dragging, setDragging] = useState<Task | null>(null);
   const before = useRef<Task[]>([]);
 
@@ -225,7 +231,7 @@ export function Board({ user }: { user: User }) {
   }
 
   const view = score.progress && { tasks, categories, progress: score.progress };
-  const visit = (to: Page) => { if (to === 'town') setAdded(0); setArrange(false); go(to); };
+  const visit = (to: Page) => { if (to === 'town') setAdded(0); setArrange(false); setToFriends(false); go(to); };
   const goToTown = () => visit('town');
   const timing = focus.running || focus.moment?.is === 'break';
 
@@ -242,6 +248,7 @@ export function Board({ user }: { user: User }) {
           <QuestChip quests={progress?.quests} onOpen={() => setQuestsOpen(true)} />
           <MonsterChip monster={progress?.monster} onOpen={() => setMonsterOpen(true)} />
           <CoinChip coins={progress?.coins} onOpen={() => setShelf('park')} />
+          <TeamChip team={progress?.team} onOpen={() => { visit('progress'); setToFriends(true); }} />
           {categories.length > 0 && (
             <button className="chip" aria-pressed={!activeFilter} onClick={() => setFilter(null)}>All</button>
           )}
@@ -277,6 +284,7 @@ export function Board({ user }: { user: User }) {
           <button className="primary" onClick={() => setPeopleOpen(true)}>See who</button>
         </div>
       )}
+      <GiftBanner inbox={friends.inbox} onOpen={() => setGiftsOpen(true)} />
       <LevelBanner data={levels} />
       {levels.opened !== null && <WelcomeDialog level={levels.opened} onClose={levels.closeOpened} />}
       <LevelLook />
@@ -291,7 +299,7 @@ export function Board({ user }: { user: User }) {
         <CalendarPage board={board} tasks={activeFilter ? tasks.filter((t) => t.category_id === activeFilter) : tasks} category={activeFilter} progress={progress} without={without}
           onOpen={setOpenId} onMove={move} onBack={() => go('board')} />
       )}
-      {page === 'progress' && progress && <MyProgress p={progress} onBack={() => go('board')} />}
+      {page === 'progress' && progress && <MyProgress p={progress} friends={friends} toFriends={toFriends} onBack={() => go('board')} />}
 
       <DndContext sensors={sensors} collisionDetection={closestCorners}
         onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}
@@ -318,7 +326,8 @@ export function Board({ user }: { user: User }) {
       {open && (
         <TaskDialog key={open.id} task={open} categories={categories} weekStart={progress?.week_start ?? 0} onClose={() => setOpenId(null)}
           onChange={(patch) => board.update(open.id, patch)} onFocus={() => { setOpenId(null); setTodayOpen(false); focus.choose(open.id); }}
-          onDelete={() => { setOpenId(null); board.remove(open); }} />
+          onDelete={() => { setOpenId(null); board.remove(open); }}
+          friends={friends.list} onGive={async (friend) => { if (!(await friends.give(open, friend))) return whyNot(friends.problem.current); setOpenId(null); return null; }} />
       )}
       {focus.open && <FocusDialog key={focus.moment?.is ?? 'running'} data={focus} tasks={tasks} onFinish={(task) => move(task, 'completed')} />}
       {questsOpen && progress && <QuestsDialog p={progress} onClose={() => setQuestsOpen(false)} onBadges={() => { setQuestsOpen(false); go('progress'); }} />}
@@ -332,6 +341,7 @@ export function Board({ user }: { user: User }) {
         <TodayDialog tasks={tasks} categories={categories} onOpen={setOpenId} onMove={move} onClose={() => setTodayOpen(false)} />
       )}
       {peopleOpen && <PeopleDialog news={progress?.reports ?? 0} onChanged={score.refresh} onClose={() => setPeopleOpen(false)} />}
+      {giftsOpen && <GiftsDialog data={friends} onClose={() => setGiftsOpen(false)} />}
       {listsOpen && <ListsDialog board={board} category={activeFilter} weekStart={progress?.week_start ?? 0} onClose={() => setListsOpen(false)} />}
       {managing && <Categories board={board} onClose={() => setManaging(false)} />}
       {board.notice && (
@@ -342,6 +352,7 @@ export function Board({ user }: { user: User }) {
         </div>
       )}
       {!board.notice && score.noticed && <NoticedToast noticed={score.noticed} onClose={score.closeNoticed} />}
+      {!board.notice && !score.noticed && <FriendNews data={friends} />}
       {view && <LevelOverlay view={view} />}
     </div>
     </ActiveLevel>

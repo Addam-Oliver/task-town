@@ -319,7 +319,7 @@ dialog.sunny, dialog.lilac, dialog.sky { width: min(430px, calc(100% - 24px)); }
 .records li { display: grid; align-content: start; border-radius: 18px; padding: 13px 16px; line-height: 1.25; }
 .records b { font: 700 24px/1.2 'Baloo 2', 'Segoe UI', sans-serif; } .records span { font-size: 15px; }
 .records li:nth-child(1) { background: #fff0cc; } .records li:nth-child(2) { background: #dcf7e4; } .records li:nth-child(3) { background: #e0d7ff; } .records li:nth-child(4) { background: #cdeefe; }
-.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .calendar h3 { display: flex; align-items: center; justify-content: space-between; text-align: center; }
 .calendar h3 button { width: 40px; height: 40px; background: var(--lilac); font-size: 24px; line-height: 1; } .calendar h3 button:hover:not(:disabled) { background: #e2d9f5; }
 .calendar table { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
@@ -463,3 +463,23 @@ dialog:has(.shop) { width: min(760px, calc(100% - 24px)); }
   .monster-chip { min-height: 32px; } .monster-chip svg { width: 26px; height: 26px; } .goods { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .animals { gap: 6px; }
   .park-part h3 { padding: 10px 14px 8px; } .park-chosen b { flex: 1 0 100%; } .park-chosen button { padding: 8px 11px; font-size: 15px; } .shop-end { flex-wrap: wrap; } .shop-end > div:not(:empty) { flex: 1 0 100%; } .shop-end .primary { flex: 1; }
 }
+
+/* ---- Friends: the team goal, cheers and giving tasks ---- */
+.team-chip { background: #d5f3df; font-weight: 800; } .team-chip:hover { background: #c3ecd1; }
+.team-chip .bar { width: 62px; height: 11px; background: #fff; } .team-chip .bar i { width: auto; height: 100%; border-radius: 99px; background: #35b36b; }
+.team { background: #e3f7ea; border-radius: 16px; padding: 14px; display: grid; gap: 8px; } .team .bar { height: 18px; background: #fff; } .team .bar i { background: #35b36b; }
+.team.reached { background: #ffe08a; } .team .prize { display: flex; align-items: center; gap: 7px; font-size: 15px; } .team .prize svg { flex: none; }
+.friends ol li { flex-wrap: wrap; } .friends .friend-buttons { flex: 1 0 100%; display: flex; gap: 8px; } .friend-buttons .secondary { flex: 1; background: #fff; padding: 6px 12px; font-size: 15px; }
+.given { list-style: none; padding: 0; display: grid; gap: 8px; } .given li { display: flex; align-items: center; gap: 10px; background: var(--lilac); border-radius: 14px; padding: 9px 13px; }
+.given li > div { flex: 1; min-width: 0; display: grid; } .given b { overflow-wrap: anywhere; } .given span { font-size: 14px; } .given .finished { background: #dcf7e4; } .given .secondary { background: #fff; padding: 6px 12px; font-size: 15px; flex: none; }
+dialog .given li { background: #fff; }
+.cheers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .cheers button { min-height: 74px; border-radius: 18px; padding: 10px; font: 700 21px/1.15 'Baloo 2', 'Segoe UI', sans-serif; color: var(--ink); }
+.cheers button:hover:not(:disabled) { transform: translateY(-2px); } .cheers button:disabled { opacity: .55; }
+.give { display: grid; gap: 10px; } .given-by { font-size: 15px; color: var(--soft); } .tags .from { background: #d3ecfb; } .tags .from b { font-weight: 800; }
+.level-banner.friend-task { background: #d3ecfb; } .level-banner.friend-task p { overflow-wrap: anywhere; }
+.gifts { list-style: none; padding: 0; display: grid; gap: 12px; } .gifts li { background: #fff; border-radius: 18px; padding: 14px 16px; display: grid; gap: 8px; } .gifts li > span { font-size: 15px; color: var(--soft); }
+.gifts h3 { font: 700 23px/1.2 'Baloo 2', 'Segoe UI', sans-serif; overflow-wrap: anywhere; } .gifts .notes { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--lilac); border-radius: 12px; padding: 9px 12px; max-height: 180px; overflow: auto; }
+.toast.friend-news { background: #ffe08a; color: var(--ink); padding: 12px 12px 12px 20px; max-width: min(560px, calc(100% - 32px)); box-shadow: 0 6px 22px rgb(50 30 90 / .28); animation: pop .3s ease-out; }
+.friend-news > div { display: grid; gap: 4px; min-width: 0; max-height: 40vh; overflow: auto; } .friend-news p { overflow-wrap: anywhere; } .friend-news strong { font: 700 21px/1.2 'Baloo 2', 'Segoe UI', sans-serif; }
+.friend-news button { color: #4a3a78; flex: none; } .friend-news button:not(:last-child) { background: #fff; border-radius: 99px; padding: 7px 14px; } .friend-news :focus-visible { outline-color: var(--ink); }
+@media (max-width: 520px) { .friend-news { flex-wrap: wrap; } .friend-news > div { flex: 1 0 100%; } .friend-news button:last-child { margin-inline-start: auto; } .cheers button { min-height: 64px; font-size: 19px; } }

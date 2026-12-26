@@ -22,6 +22,8 @@ export type Task = {
   completed_at: string | null;
   /** How long you worked on it with the focus timer. */
   focus_seconds: number;
+  /** The first name of the friend who gave it to you. */
+  given_by?: string | null;
   created_at: string;
 };
 

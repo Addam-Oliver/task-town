@@ -76,6 +76,8 @@ const user = { id: '00000000-0000-4000-8000-00000000000a', aud: 'authenticated',
 const until = Math.floor(Date.now() / 1000) + 86_400;
 const session = { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, exp: until })}.x`, token_type: 'bearer', expires_in: 86_400, expires_at: until, refresh_token: 'r', user };
 
+const FRIENDS = [{ id: 'u1', name: 'A friend with a really long first name K.' }, { id: 'u2', name: 'נועה ב.' }, { id: 'u3', name: 'Somebody' }];
+
 function standIn(active) {
   const task = (i, title, status, size, more = {}) => ({
     id: `10000000-0000-4000-8000-00000000000${i}`, title, size, due_date: null, due_time: null, repeats: null, previous_id: null, category_id: null, notes: '', checklist: [],
@@ -87,6 +89,7 @@ function standIn(active) {
     { id: `20000000-0000-4000-8000-0000000000${10 + i}`, category_id: [null, 'c1', 'c2'][i % 4] ?? null, completed_at: `2026-0${1 + (i % 9)}-10T10:00:00Z`, notes: i ? '' : 'Remember this', position: -i }));
   const rewards = old.map((t, i) => ({ task_id: t.id, xp: { small: 10, medium: 25, large: 50 }[t.size], neighborhood: i < 14 || N < 2 ? 1 : N, placed_at: t.completed_at }));
   const cats = [{ id: 'c1', name: 'Work', color: '#3a86d6' }, { id: 'c2', name: 'Home', color: '#ff7a59' }];
+  const team = { week: day(-3), last_day: day(3), goal: 25, done: 14, mine: 9, reached: false, coins: 50 };
   return {
     cats, state: null, rewards,
     things: [['fountain', 600, 250], ['appletree', 250, 240], ['lantern', 760, 300], ['rainbow', 380, 190], ['flowers', 520, 330], ['cap', null, null]].map(([kind, x, y], i) => (
@@ -104,16 +107,17 @@ function standIn(active) {
     score: { today: day(0), time_zone: 'UTC', week_start: 0, xp: 900, level: Math.max(N, 2), freezes: 3, goal: 5, finished: 1, streak: 6, frozen_unseen: 0, lost_unseen: 0, active, unlocked: Math.max(N, 2), build_started_at: null,
       quests: [{ kind: 'due', target: 1, xp: 5, have: 1, done: true }, { kind: 'focus', target: 25, xp: 10, have: 10, done: false }, { kind: 'large', target: 1, xp: 15, have: 0, done: false }],
       badges: ['tasks-1', 'tasks-10', 'streak-3', 'level-2'], focus: null, coins: 480,
-      pet: { kind: 'fox', name: 'Rusty', grown: 700, wears: ['cap'] }, monster: { week: day(-3), kind: 5, hp: 400, hit: 130, last_day: day(3), coins: 130, beaten: false } },
+      pet: { kind: 'fox', name: 'Rusty', grown: 700, wears: ['cap'] }, monster: { week: day(-3), kind: 5, hp: 400, hit: 130, last_day: day(3), coins: 130, beaten: false },
+      team, friends: FRIENDS, cheers: [], inbox: [], answers: [] },
     mine: {
       counts: { tasks: 35, streak: 6, large: 11, day: 4, quests: 3, sweep: 0, focus: 75, morning: 6, rescue: 1, level: Math.max(N, 2) },
       badges: Object.fromEntries(['tasks-1', 'tasks-10', 'streak-3', 'level-2', 'focus-60', 'large-5'].map((b, i) => [b, new Date(Date.now() - i * 864e5).toISOString()])),
       days: Array.from({ length: 40 }, (_, i) => ({ day: day(i - 40), goal: 3, finished: [3, 4, 0, 1][i % 4], result: ['reached', 'reached', 'frozen', 'missed'][i % 4] })),
       xp: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [day(i - 40), [75, 120, 0, 25][i % 4]])), focus: { [day(-1)]: 75 },
     },
-    friends: { from: day(-3), shown: true, last: { name: 'Noa B.', me: false, xp: 410 }, people: [
-      { name: 'A friend with a really long first name K.', me: false, level: 4, xp: 1310, tasks: 41 }, { name: 'Test P.', me: true, level: Math.max(N, 2), xp: 275, tasks: 9 },
-      { name: 'נועה ב.', me: false, level: 1, xp: 90, tasks: 4 }, { name: 'Somebody', me: false, level: 1, xp: 0, tasks: 0 }] },
+    friends: { team, given: [{ id: 'g1', name: 'Somebody', title: 'Bring the cake', status: 'finished' }], from: day(-3), shown: true, last: { name: 'Noa B.', me: false, xp: 410 }, people: [
+      { ...FRIENDS[0], cheers: 5, me: false, level: 4, xp: 1310, tasks: 41 }, { name: 'Test P.', me: true, level: Math.max(N, 2), xp: 275, tasks: 9 },
+      { ...FRIENDS[1], cheers: 2, me: false, level: 1, xp: 90, tasks: 4 }, { ...FRIENDS[2], cheers: 5, me: false, level: 1, xp: 0, tasks: 0 }] },
   };
 }
 
@@ -137,6 +141,23 @@ async function answer(route, data) {
   if (what === 'rpc/my_progress') return send(data.mine);
   if (what === 'rpc/leaderboard') return send(data.friends);
   if (what === 'rpc/show_me') { data.friends.shown = body.show; return send(data.friends); }
+  if (what === 'rpc/seen_cheers') data.score.cheers = [];
+  if (what === 'rpc/seen_answers') data.score.answers = [];
+  if (what === 'rpc/give_task') {
+    const own = data.tasks.find((t) => t.id === body.from_board);
+    data.tasks = data.tasks.filter((t) => t !== own);
+    data.friends.given.unshift({ id: body.id, name: FRIENDS.find((f) => f.id === body.friend).name, title: (own ?? body.task).title, status: 'waiting', own });
+  }
+  if (what === 'rpc/answer_task') {
+    const gift = data.score.inbox.find((g) => g.id === body.id);
+    data.score.inbox = data.score.inbox.filter((g) => g !== gift);
+    if (body.take) data.tasks.push({ ...data.tasks[0], ...gift, status: 'not_started', checklist: [], completed_at: null, category_id: null, repeats: null, position: 9000, given_by: gift.name });
+  }
+  if (what === 'rpc/take_back') {
+    const { own } = data.friends.given.find((g) => g.id === body.id);
+    if (own) data.tasks.push(own);
+    data.friends.given = data.friends.given.filter((g) => g.id !== body.id);
+  }
   if (what === 'rpc/focus_start') data.score.focus = { id: 'f1', task_id: body.task, minutes: body.minutes, left: body.minutes * 60 };
   if (what === 'rpc/focus_stop') data.score.focus = null;
   if (what === 'rpc/buy') { data.things.push({ id: body.id, kind: body.what, price: 80, x: null, y: null, flipped: false, worn: false }); data.score.coins -= 80; }
@@ -327,6 +348,39 @@ async function visit(label, level, width, height) {
     if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
     await d.getByRole('button', { name: 'Close', exact: true }).click();
   });
+  await step('a friend cheers, and sends a task that you take', async () => {
+    data.score.cheers = [{ id: 'k1', name: FRIENDS[0].name, kind: 'great' }, { id: 'k2', name: FRIENDS[0].name, kind: 'keep-going' }];
+    data.score.inbox = [{ id: '50000000-0000-4000-8000-000000000001', name: FRIENDS[0].name, title: 'Practice the song for Saturday', size: 'medium', due_date: data.score.team.last_day, due_time: '17:00:00', notes: 'The second part is still too fast.', steps: 0 }];
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const news = p.locator('.friend-news');
+    await news.getByText('Great job! Keep going!').waitFor();
+    await p.waitForTimeout(2200); // the confetti
+    await picture('2-cheer');
+    await news.getByRole('button', { name: 'Say thank you' }).click();
+    await news.waitFor({ state: 'detached' });
+    await columnsAreRight(); // the task from a friend is still announced above the board
+    await p.locator('.level-banner.friend-task').getByRole('button', { name: 'Have a look' }).click();
+    const d = p.getByRole('dialog');
+    await p.waitForTimeout(250);
+    await picture('2-gift');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: /^Take "Practice/ }).click();
+    await d.waitFor({ state: 'detached' });
+    await card('Practice the song').locator('.from').waitFor();
+  });
+  await step('a task goes to a friend, and comes back', async () => {
+    await p.getByRole('button', { name: 'Swim with Dana', exact: true }).click();
+    const d = p.getByRole('dialog');
+    await d.getByRole('button', { name: 'Give to a friend' }).click();
+    await p.waitForTimeout(250);
+    await picture('2-give');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Somebody', exact: true }).click();
+    await p.locator('.toast').getByText('Sent "Swim with Dana" to Somebody').waitFor();
+    await card('Swim with Dana').waitFor({ state: 'detached' });
+    await p.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+    await card('Swim with Dana').waitFor();
+  });
   await step('the focus timer starts, stays in the corner and stops', async () => {
     await card('Write a rather long').getByRole('button', { name: /^Focus on/ }).click();
     const d = p.getByRole('dialog');
@@ -467,9 +521,34 @@ async function visit(label, level, width, height) {
     await p.getByRole('button', { name: phone ? 'Board' : 'Back to the board', exact: true }).click();
     await p.locator('.board').waitFor();
   });
+  await step('friends: the team goal, a cheer and a new task', async () => {
+    await p.locator('.team-chip').click();
+    const part = p.getByRole('region', { name: 'Friends this week' });
+    await part.getByText('14 of 25 tasks').waitFor();
+    const d = p.getByRole('dialog');
+    await part.getByRole('button', { name: 'Cheer for Somebody' }).click();
+    await d.getByRole('button', { name: 'High five!' }).click();
+    await d.getByText('Sent: High five!').waitFor();
+    await p.waitForTimeout(2100); // the confetti
+    await picture('8-cheer');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Done', exact: true }).click();
+    await part.getByRole('button', { name: 'Give Somebody a task' }).click();
+    await d.getByLabel('Task for Somebody').fill('Bring the snacks tomorrow 5pm');
+    await p.keyboard.press('Enter');
+    await d.getByText(/^Sent, due/).waitFor();
+    await p.waitForTimeout(250);
+    await picture('8-give');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Done', exact: true }).click();
+    await part.getByRole('button', { name: 'Take back "Bring the snacks"' }).waitFor();
+    if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('the page scrolls sideways');
+    await p.getByRole('button', { name: phone ? 'Board' : 'Back to the board', exact: true }).click();
+    await p.locator('.board').waitFor();
+  });
   await step('everything was saved', () => {
     const now = Object.fromEntries(data.tasks.map((t) => [t.title, t.status]));
-    return data.tasks.length === 40 && now['Water the plants'] === 'completed' && now['Course assignment'] === 'completed';
+    return data.tasks.length === 41 && now['Water the plants'] === 'completed' && now['Course assignment'] === 'completed';
   });
   if (level !== 1) {
     await step('go back to level 1', async () => {

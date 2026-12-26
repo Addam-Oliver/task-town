@@ -39,6 +39,7 @@ export function Card({ task, category, lifted, showColumn, xp, onOpen, onMove, o
         <span>{SIZES[task.size]}</span>
         {task.status === 'completed' && <span className={xp === 0 ? 'earned none' : 'earned'}>{xp === 0 ? '0 XP' : `+${XP[task.size]} XP`}</span>}
         {category && <span className="cat" style={{ background: `${category.color}38` }}><i style={{ background: category.color }} /><b dir="auto">{category.name}</b></span>}
+        {task.given_by && <span className="from">From <b dir="auto">{task.given_by}</b></span>}
         {due && <span className={`due ${due.urgency}`}>{due.label}</span>}
         {task.repeats && task.status !== 'completed' && <span className="repeats">{repeatLabel(task.repeats)}</span>}
         {task.checklist.length > 0 && <span>{done}/{task.checklist.length} steps</span>}

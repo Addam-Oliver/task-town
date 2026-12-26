@@ -7,7 +7,7 @@ import { findGood, type Thing } from './goods';
 import type { Category, List, Step, Task } from './types';
 
 const TASK_FIELDS =
-  'id,title,size,due_date,due_time,repeats,previous_id,category_id,notes,checklist,status,position,completed_at,created_at,focus_seconds';
+  'id,title,size,due_date,due_time,repeats,previous_id,category_id,notes,checklist,status,position,completed_at,created_at,focus_seconds,given_by';
 
 /** Supabase returns at most 1000 rows at a time, and finished tasks add up over the years. */
 async function everything<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
@@ -296,10 +296,24 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     }
     if (!unsaved.current.size) setFailing(false);
     setNotice({
-      text: `Deleted "${task.title}"`,
+      text: task.given_by && task.status !== 'completed' ? `Gave "${task.title}" back to ${task.given_by}` : `Deleted "${task.title}"`,
       action: { label: 'Undo', run: () => { setNotice(null); insert(task); } },
     });
   }, [insert, show, track, tryAgainSoon]);
+
+  /** Takes a task off this screen when `send` gave it to somebody else. Everything typed is saved first. */
+  const release = useCallback(async <T,>(task: Task, send: () => Promise<T | null>): Promise<T | null> => {
+    await queue.current.get(task.id);
+    if (unsaved.current.has(task.id)) return null;
+    track(1);
+    const sent = await send();
+    if (sent !== null) {
+      edits.current++;
+      show(latest.current.filter((t) => t.id !== task.id));
+    }
+    track(-1);
+    return sent;
+  }, [show, track]);
 
   const saveCategory = useCallback(async (category: Category, creating: boolean) => {
     const { id, name, color } = category;
@@ -369,7 +383,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   return {
     things, changeThings, placeThing,
     tasks, categories, lists, rewards, noXp, state, notice, setNotice, saving: saving > 0, failing,
-    load, changed, hold, add, update, preview, move, saved, remove, saveCategory, removeCategory, saveList, removeList,
+    load, changed, hold, add, update, preview, move, saved, remove, release, saveCategory, removeCategory, saveList, removeList,
   };
 }
 

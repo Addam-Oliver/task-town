@@ -47,8 +47,12 @@ Needs Node.js 22 or newer.
 - Quests, badges, the focus timer, the progress page and the leaderboard are in `0013_quests_focus_progress.sql`. The database gives three quests a day, checks them and adds their XP. Badges are never taken away. Their numbers are also in `src/badges.ts`, and a test compares both. A new kind of quest needs a line in `private.give_quests`, one in `private.facts` or `private.quest_have`, and a text in `src/quests.ts`.
 - The focus round is kept in the database, so it goes on after a refresh and shows on every screen. The database counts the time and adds it to the task. A round that ended while the app was closed is added at the next visit. The break exists only on the screen that started it.
 - Everybody with an account here sees the leaderboard: first name with the first letter of the last name, level, XP and number of tasks of this week. It never contains tasks or email addresses. "Show me to the others" on that page switches it off for yourself. The week starts on the day the head account chose.
+- Friends (`0017_friends.sql`, `src/friends.ts`, `src/Friends.tsx`, `src/useFriends.ts`) are the people on the leaderboard. Their tables are in the `private` schema and are reached only through functions, so the browser never sees a board of somebody else.
+  - The team goal is set with the first visit of a week, a bit above what everybody together usually does, and at least 5 tasks per person. Reaching it gives 50 coins to everybody who finished at least one task. With one person there is no goal.
+  - Cheers are six fixed texts, at most five a day for one friend. The texts are in `src/friends.ts`, the same kinds in the database (a test compares both).
+  - A task you give leaves your board and waits for an answer. If the friend says no, or deletes it later, it comes back as it was. Only that task is visible to the friend. For the checkers it is as old as it was for the giver. Repeating tasks and tasks that were given to you cannot be passed on.
 - Checklists are saved with `save_steps`, which adds this screen's changes to what is saved, so two screens can change one checklist at the same moment.
-- `supabase/tests` checks the scoring, quests, badges, focus, leaderboard, fair play, level, syncing, town, due time, repeat, list, shop, pet and monster rules. Run each file only on an empty, throwaway database that has the migrations.
+- `supabase/tests` checks the scoring, quests, badges, focus, leaderboard, fair play, level, syncing, town, due time, repeat, list, shop, pet, monster and friends rules. Run each file only on an empty, throwaway database that has the migrations.
 
 ## Fair play
 

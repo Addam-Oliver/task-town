@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ALL_BADGES, BADGES, medalText, nextBadges, type Badge } from './badges';
 import { plural, type Progress } from './progress';
 import { addDays, bestDay, dayMonth, dayName, duration, fullDay, markOf, monthName, monthRows, otherMonth, weeks, type Day, type Week } from './recap';
+import { FriendsPart, type Friends } from './Friends';
 import { supabase } from './supabase';
+import type { FriendsData } from './useFriends';
 
 type Mine = { counts: Record<string, number>; badges: Record<string, string>; days: Day[]; xp: Record<string, number>; focus: Record<string, number> };
-type Friend = { name: string; me: boolean; level: number; xp: number; tasks: number };
-type Friends = { from: string; shown: boolean; people: Friend[]; last: { name: string; me: boolean; xp: number } | null };
 
 const MARKS = { reached: 'goal reached', frozen: 'a freeze was used', some: '' };
 
 /** Your records, calendar, weeks and badges, and how your friends are doing this week. */
-export function MyProgress({ p, onBack }: { p: Progress; onBack: () => void }) {
+export function MyProgress({ p, friends: data, toFriends, onBack }: { p: Progress; friends: FriendsData; toFriends: boolean; onBack: () => void }) {
   const [mine, setMine] = useState<Mine | null>(null);
   const [friends, setFriends] = useState<Friends | null>(null);
   const [failed, setFailed] = useState(false);
@@ -21,12 +21,16 @@ export function MyProgress({ p, onBack }: { p: Progress; onBack: () => void }) {
     if (b.data) setFriends(b.data as Friends);
     setFailed(!!a.error || !!b.error);
   }, []);
-  useEffect(() => { void load(); }, [load, p.xp, p.finished, p.today, p.goal, p.focus, p.week_start]);
+  useEffect(() => { void load(); }, [load, p.xp, p.finished, p.today, p.goal, p.focus, p.week_start, p.team?.done, p.answers, p.friends?.length]);
   // Friends work on their own screens, so look again now and then while this page is open.
   useEffect(() => {
     const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 60_000);
     return () => clearInterval(timer);
   }, [load]);
+
+  // The team button of the board leads straight to the friends.
+  const there = !!mine && !!friends;
+  useEffect(() => { if (there && toFriends) document.getElementById('friends')?.scrollIntoView({ block: 'start' }); }, [there, toFriends]);
 
   return (
     <main className="my-progress">
@@ -43,7 +47,7 @@ export function MyProgress({ p, onBack }: { p: Progress; onBack: () => void }) {
           <Records mine={mine} />
           <div className="two">
             <Calendar days={mine.days} p={p} />
-            {friends && <Leaderboard friends={friends} head={!!p.is_head} onChange={setFriends} />}
+            {friends && <FriendsPart p={p} friends={friends} data={data} onChange={setFriends} onReload={load} />}
           </div>
           <Weeks list={weeks(mine.days, mine.xp, mine.focus, p.today, p.week_start)} />
           <Badges mine={mine} />
@@ -104,39 +108,6 @@ function Calendar({ days, p }: { days: Day[]; p: Progress }) {
       </table>
       <p className="legend"><span><i className="reached" />Goal reached</span><span><i className="frozen" />Freeze used</span><span><i className="some" />Some tasks</span></p>
       {reached > 0 && <p>You reached your goal on {plural(reached, 'day')} {month === now ? 'this month' : `in ${monthName(month).split(' ')[0]}`}.</p>}
-    </section>
-  );
-}
-
-function Leaderboard({ friends, head, onChange }: { friends: Friends; head: boolean; onChange: (f: Friends) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  const { people, last } = friends;
-  const place = (f: Friend) => 1 + people.filter((x) => x.xp > f.xp).length;
-  async function show(on: boolean) {
-    setBusy(true);
-    const { data, error } = await supabase.rpc('show_me', { show: on });
-    setBusy(false);
-    setError(!!error);
-    if (data) onChange(data as Friends);
-  }
-  return (
-    <section className="friends" aria-label="Friends this week">
-      <h3>Friends this week</h3>
-      {last && <p className="last">{last.me ? 'You' : <b dir="auto">{last.name}</b>} won last week with {last.xp.toLocaleString('en')} XP!</p>}
-      <ol>
-        {people.map((f, i) => (
-          <li key={i} className={f.me ? 'me' : undefined}>
-            <b className={`place${f.xp > 0 && place(f) <= 3 ? ` p${place(f)}` : ''}`}>{f.xp > 0 ? place(f) : '-'}</b>
-            <div><b dir="auto">{f.name}{f.me && ' (you)'}</b><span>Level {f.level}, {plural(f.tasks, 'task')}</span></div>
-            <strong>{f.xp.toLocaleString('en')} XP</strong>
-          </li>
-        ))}
-      </ol>
-      {people.length === 1 && <p>{head ? 'Only you so far. Friends appear here after their first login. You add them under People.' : 'Only you so far.'}</p>}
-      <label className="check"><input type="checkbox" checked={friends.shown} disabled={busy} onChange={(e) => show(e.target.checked)} />Show me to the others</label>
-      <p className="hint">Everybody who uses this Task Town sees first names, levels, XP and how many tasks. Never the tasks themselves.</p>
-      {error && <p className="error" role="alert">That was not saved. Check your connection and try again.</p>}
     </section>
   );
 }
