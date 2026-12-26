@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { landingPosition } from './logic';
 import type { Status } from './columns';
 import type { Reward } from './town';
+import { findGood, type Thing } from './goods';
 import type { Category, List, Step, Task } from './types';
 
 const TASK_FIELDS =
@@ -42,6 +43,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [noXp, setNoXp] = useState<string[]>([]);
   const [lists, setLists] = useState<List[]>([]);
+  const [things, setThings] = useState<Thing[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [notice, setNotice] = useState<Notice | null>(null);
   const [saving, setSaving] = useState(0);
@@ -160,12 +162,13 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     due.current.board = false;
     loading.current = true;
     const startedAt = edits.current;
-    const [t, r, c, n, l] = await Promise.all([
+    const [t, r, c, n, l, g] = await Promise.all([
       everything<Task>((from, to) => supabase.from('tasks').select(TASK_FIELDS).order('id').range(from, to).overrideTypes<Task[], { merge: false }>()),
       everything<Reward>((from, to) => supabase.from('rewards').select('task_id,xp,neighborhood,placed_at').order('task_id').range(from, to)),
       supabase.from('categories').select('id,name,color').order('created_at'),
       everything<{ task_id: string }>((from, to) => supabase.from('strikes').select('task_id').order('task_id').range(from, to)),
       supabase.from('lists').select('id,name,items').order('created_at'),
+      supabase.from('things').select('id,kind,price,x,y,flipped,worn').order('bought_at').order('id'),
     ]);
     loading.current = false;
     if (!t || !r || !n || c.error) {
@@ -181,6 +184,7 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
       setNoXp(n.map((s) => s.task_id));
       setCategories(c.data);
       if (l.data) setLists(l.data);
+      if (g.data) setThings(g.data);
     } else {
       due.current.board = true;
     }
@@ -344,7 +348,26 @@ export function useBoard(onScore: () => void, onScoreElsewhere: () => void) {
     return true;
   }, [track]);
 
+  /** Changes what you own on this screen, after the shop did it. */
+  const changeThings = useCallback((change: (all: Thing[]) => Thing[]) => {
+    edits.current++;
+    setThings(change);
+  }, []);
+
+  /** Puts something in the park, moves or turns it, or puts it back in the box. */
+  const placeThing = useCallback(async (thing: Thing, spot: Pick<Thing, 'x' | 'y' | 'flipped'>) => {
+    const put = (to: Pick<Thing, 'x' | 'y' | 'flipped'>) => changeThings((all) => all.map((t) => (t.id === thing.id ? { ...t, x: to.x, y: to.y, flipped: to.flipped } : t)));
+    put(spot);
+    track(1);
+    const { error } = await supabase.from('things').update({ x: spot.x, y: spot.y, flipped: spot.flipped }).eq('id', thing.id);
+    track(-1);
+    if (!error) return;
+    put(thing);
+    setNotice({ text: `The ${(findGood(thing.kind)?.name ?? 'thing').toLowerCase()} could not be moved. Check your connection.` });
+  }, [changeThings, track]);
+
   return {
+    things, changeThings, placeThing,
     tasks, categories, lists, rewards, noXp, state, notice, setNotice, saving: saving > 0, failing,
     load, changed, hold, add, update, preview, move, saved, remove, saveCategory, removeCategory, saveList, removeList,
   };

@@ -88,7 +88,10 @@ function standIn(active) {
   const rewards = old.map((t, i) => ({ task_id: t.id, xp: { small: 10, medium: 25, large: 50 }[t.size], neighborhood: i < 14 || N < 2 ? 1 : N, placed_at: t.completed_at }));
   const cats = [{ id: 'c1', name: 'Work', color: '#3a86d6' }, { id: 'c2', name: 'Home', color: '#ff7a59' }];
   return {
-    cats, state: null, rewards, lists: [{ id: 'l1', name: 'Packing', items: ['Passport', 'Toothbrush', 'Buy snacks tomorrow'] }],
+    cats, state: null, rewards,
+    things: [['fountain', 600, 250], ['appletree', 250, 240], ['lantern', 760, 300], ['rainbow', 380, 190], ['flowers', 520, 330], ['cap', null, null]].map(([kind, x, y], i) => (
+      { id: `40000000-0000-4000-8000-00000000000${i}`, kind, price: 100, x, y, flipped: false, worn: kind === 'cap' })),
+    monsters: [{ week: day(-14), kind: 3, hp: 250, coins: 100 }, { week: day(-7), kind: 4, hp: 300, coins: 110 }], lists: [{ id: 'l1', name: 'Packing', items: ['Passport', 'Toothbrush', 'Buy snacks tomorrow'] }],
     tasks: [
       ...old.slice(2),
       task(1, 'Book dentist', 'not_started', 'small', { category_id: 'c2', due_date: day(0), repeats: 'days:135' }),
@@ -100,7 +103,8 @@ function standIn(active) {
     ],
     score: { today: day(0), time_zone: 'UTC', week_start: 0, xp: 900, level: Math.max(N, 2), freezes: 3, goal: 5, finished: 1, streak: 6, frozen_unseen: 0, lost_unseen: 0, active, unlocked: Math.max(N, 2), build_started_at: null,
       quests: [{ kind: 'due', target: 1, xp: 5, have: 1, done: true }, { kind: 'focus', target: 25, xp: 10, have: 10, done: false }, { kind: 'large', target: 1, xp: 15, have: 0, done: false }],
-      badges: ['tasks-1', 'tasks-10', 'streak-3', 'level-2'], focus: null },
+      badges: ['tasks-1', 'tasks-10', 'streak-3', 'level-2'], focus: null, coins: 480,
+      pet: { kind: 'fox', name: 'Rusty', grown: 700, wears: ['cap'] }, monster: { week: day(-3), kind: 5, hp: 400, hit: 130, last_day: day(3), coins: 130, beaten: false } },
     mine: {
       counts: { tasks: 35, streak: 6, large: 11, day: 4, quests: 3, sweep: 0, focus: 75, morning: 6, rescue: 1, level: Math.max(N, 2) },
       badges: Object.fromEntries(['tasks-1', 'tasks-10', 'streak-3', 'level-2', 'focus-60', 'large-5'].map((b, i) => [b, new Date(Date.now() - i * 864e5).toISOString()])),
@@ -135,6 +139,10 @@ async function answer(route, data) {
   if (what === 'rpc/show_me') { data.friends.shown = body.show; return send(data.friends); }
   if (what === 'rpc/focus_start') data.score.focus = { id: 'f1', task_id: body.task, minutes: body.minutes, left: body.minutes * 60 };
   if (what === 'rpc/focus_stop') data.score.focus = null;
+  if (what === 'rpc/buy') { data.things.push({ id: body.id, kind: body.what, price: 80, x: null, y: null, flipped: false, worn: false }); data.score.coins -= 80; }
+  if (what === 'rpc/sell') { data.things = data.things.filter((t) => t.id !== body.thing); data.score.coins += 80; }
+  if (what === 'rpc/wear') { data.things.find((t) => t.id === body.thing).worn = body.on; data.score.pet.wears = data.things.filter((t) => t.worn).map((t) => t.kind); }
+  if (what === 'rpc/choose_pet') data.score.pet = { ...data.score.pet, kind: body.animal, name: body.called };
   if (what.startsWith('rpc/')) {
     data.score.finished = data.tasks.filter((t) => t.status === 'completed').length;
     return send(data.score);
@@ -144,6 +152,12 @@ async function answer(route, data) {
   if (what === 'rewards') return send(data.rewards);
   if (what === 'strikes') return send([]);
   if (what === 'lists') return send(data.lists);
+  if (what === 'monsters') return send(data.monsters);
+  if (what === 'things') {
+    if (request.method() === 'GET') return send(data.things);
+    Object.assign(data.things.find((t) => t.id === url.searchParams.get('id').replace('eq.', '')), body);
+    return send(null, 200);
+  }
   if (what === 'level_state') {
     if (request.method() === 'GET') return send(data.state ? [{ data: data.state }] : []);
     data.state = body.data;
@@ -303,6 +317,16 @@ async function visit(label, level, width, height) {
     if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
     await d.getByRole('button', { name: 'Close', exact: true }).click();
   });
+  await step('the monster of the week opens and closes', async () => {
+    await p.locator('.monster-chip').click();
+    const d = p.getByRole('dialog');
+    await d.getByText('270 of 400 HP left').waitFor();
+    await d.locator('.trophies li').nth(1).waitFor();
+    await p.waitForTimeout(250);
+    await picture('2-monster');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Close', exact: true }).click();
+  });
   await step('the focus timer starts, stays in the corner and stops', async () => {
     await card('Write a rather long').getByRole('button', { name: /^Focus on/ }).click();
     const d = p.getByRole('dialog');
@@ -365,6 +389,40 @@ async function visit(label, level, width, height) {
     const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     if (wide) throw new Error('the town scrolls sideways');
   });
+  await step('the shop sells something for the park, and it can be arranged', async () => {
+    await p.locator('.coin-chip').click();
+    const d = p.getByRole('dialog');
+    await d.getByRole('button', { name: /^Buy Lantern/ }).click();
+    await d.getByText('Lantern is yours!').waitFor();
+    await p.waitForTimeout(250);
+    await picture('6-shop');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Put it in my park' }).click();
+    const park = p.getByRole('region', { name: 'Your park' });
+    await park.locator('[data-box=lantern]').click();
+    await park.getByRole('button', { name: 'Turn around' }).click();
+    await p.waitForTimeout(250);
+    await picture('6-park');
+    if (await park.locator('.thing').count() !== 6) throw new Error('6 things expected in the park');
+    await park.getByRole('button', { name: 'Done', exact: true }).click();
+    if (!data.things.at(-1).flipped || data.things.at(-1).x === null) throw new Error('the place was not saved');
+  });
+  await step('the pet does a trick and tells about itself', async () => {
+    const park = p.getByRole('region', { name: 'Your park' });
+    const pet = park.getByRole('button', { name: /^Rusty, your fox/ });
+    await pet.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
+    await pet.click({ force: true }); // it may be walking
+    await park.locator('.pet-bubble').waitFor();
+    await p.waitForTimeout(200);
+    await picture('6-pet');
+    await park.getByRole('button', { name: 'Rusty', exact: true }).click();
+    const d = p.getByRole('dialog');
+    await d.getByText('Big fox').waitFor();
+    await p.waitForTimeout(250);
+    await picture('6-about-pet');
+    if (await d.evaluate((el) => el.scrollWidth > el.clientWidth)) throw new Error('the window scrolls sideways');
+    await d.getByRole('button', { name: 'Close', exact: true }).click();
+  });
   await step('a building tells its story', async () => {
     await p.getByRole('button', { name: /^Old task 33,/ }).click();
     await p.getByRole('dialog').getByRole('heading', { name: 'Old task 33' }).waitFor();
@@ -373,7 +431,7 @@ async function visit(label, level, width, height) {
     await p.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   });
   if (N > 1) await step('the level has its own neighborhood', () => p.evaluate((n) => {
-    const names = [...document.querySelectorAll('.neighborhood h3')].map((h) => h.firstChild.textContent);
+    const names = [...document.querySelectorAll('.neighborhood:not(.park-part) h3')].map((h) => h.firstChild.textContent);
     return names.length === 2 && names[0] !== `Neighborhood ${n}` && names[0] !== names[1];
   }, N));
   await step('back to the board', async () => {

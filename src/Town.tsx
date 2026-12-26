@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from './Dialog';
 import { BuildingPicture, Hills } from './Drawings';
 import { LEVELS } from './levels';
@@ -56,7 +56,7 @@ type Shared = { town: Building[]; categories: Category[]; onOpen: (id: string) =
 const useColors = (categories: Category[]) => useMemo(() => new Map(categories.map((c) => [c.id, c.color])), [categories]);
 
 /** The newest part of the town, above the board. Only on a computer. */
-export function TownBand({ town, categories, onOpen, newest, onGo }: Shared & { newest: number; onGo: (page: Page) => void }) {
+export function TownBand({ town, categories, onOpen, newest, onGo, pet, onPet }: Shared & { newest: number; onGo: (page: Page) => void; pet?: ReactNode; onPet?: () => void }) {
   const [ref, width] = useWidth();
   const colors = useColors(categories);
   const here = useMemo(() => town.filter((b) => b.neighborhood === newest), [town, newest]);
@@ -77,8 +77,9 @@ export function TownBand({ town, categories, onOpen, newest, onGo }: Shared & { 
       <div className="sign">
         <h2>{nameOf(newest)}</h2>
         <p>{here.length ? plural(here.length, 'finished task') : 'Finish a task to build here.'}</p>
+        {onPet && <button className="link" onClick={onPet}>Choose a pet</button>}
       </div>
-      <div className="middle" ref={ref} />
+      <div className="middle" ref={ref}>{pet}</div>
       <div className="ways">
         <button className="secondary" onClick={() => onGo('calendar')}>Calendar</button>
         <button className="secondary" onClick={() => onGo('progress')}>My progress</button>
@@ -91,10 +92,11 @@ export function TownBand({ town, categories, onOpen, newest, onGo }: Shared & { 
 
 type TownPageProps = Shared & {
   filter: Category | undefined; progress: Progress; onBack: () => void; onWeekStart: (day: number) => Promise<boolean>;
+  park: ReactNode;
 };
 
 /** The whole town: every task you ever finished, one neighborhood per level. */
-export function TownPage({ town, categories, onOpen, filter, progress, onBack, onWeekStart }: TownPageProps) {
+export function TownPage({ town, categories, onOpen, filter, progress, onBack, onWeekStart, park }: TownPageProps) {
   const [ref, width] = useWidth();
   const [search, setSearch] = useState('');
   const [failed, setFailed] = useState(false);
@@ -124,6 +126,7 @@ export function TownPage({ town, categories, onOpen, filter, progress, onBack, o
           <input type="search" dir="auto" aria-label="Find a finished task" placeholder="Find a finished task" value={search} onChange={(e) => setSearch(e.target.value)} />
         )}
       </div>
+      {!words && !filter && park}
       {words && (
         <ul className="found">
           {found.slice(0, 50).map((b) => (

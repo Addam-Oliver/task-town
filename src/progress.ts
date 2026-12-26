@@ -1,6 +1,7 @@
 import type { Size } from './types';
 import type { Strike } from './fair';
 import { newlyDone, type Quest } from './quests';
+import { stageOf, type Monster, type Pet } from './goods';
 
 /** The score as the database reports it (see supabase/migrations/0003_motivation.sql). */
 export type Progress = {
@@ -34,6 +35,10 @@ export type Progress = {
   badges?: string[];
   /** The running focus round, with the seconds that are left. */
   focus?: { id: string; task_id: string; minutes: number; left: number } | null;
+  /** One coin for every XP and the prizes of beaten monsters, minus what your things cost. */
+  coins?: number;
+  pet?: Pet | null;
+  monster?: Monster | null;
 };
 
 export const XP: Record<Size, number> = { small: 10, medium: 25, large: 50 };
@@ -53,7 +58,9 @@ export function xpInLevel({ xp, level }: Pick<Progress, 'xp' | 'level'>): number
 /** A day without a chosen goal counts as a goal of 1. */
 export const goalReached = (p: Progress) => p.finished >= (p.goal ?? 1);
 
-export type Party = { level?: number; freezeAdded?: boolean; goal?: boolean; quests?: Quest[]; badges?: string[] };
+export type Party = { level?: number; freezeAdded?: boolean; goal?: boolean; quests?: Quest[]; badges?: string[];
+  /** The monster you just beat, and the size your pet just reached (see STAGES). */
+  monster?: Monster; petStage?: number };
 
 /** What deserves a big celebration, comparing the score before and after. */
 export function toCelebrate(before: Progress, after: Progress): Party | null {
@@ -68,6 +75,8 @@ export function toCelebrate(before: Progress, after: Progress): Party | null {
   if (quests.length) party.quests = quests;
   const badges = before.badges ? (after.badges ?? []).filter((b) => !before.badges!.includes(b)) : [];
   if (badges.length) party.badges = badges;
+  if (after.monster?.beaten && before.monster && !(before.monster.beaten && before.monster.week === after.monster.week)) party.monster = after.monster;
+  if (before.pet && after.pet && stageOf(after.pet.grown) > stageOf(before.pet.grown)) party.petStage = stageOf(after.pet.grown);
   return Object.keys(party).length ? party : null;
 }
 

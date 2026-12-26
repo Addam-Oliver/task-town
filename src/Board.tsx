@@ -30,6 +30,11 @@ import { CalendarPage } from './CalendarPage';
 import { QuickAdd } from './QuickAdd';
 import { ListsDialog } from './Lists';
 import { FocusBar, FocusDialog } from './Focus';
+import { CoinChip, ShopDialog, type Shelf } from './Shop';
+import { LivePet, PetDialog } from './Pet';
+import { MonsterChip, MonsterDialog } from './Monster';
+import { Park } from './Park';
+import { useShop } from './useShop';
 import { useFocus } from './useFocus';
 import { buildTown, weekBegan } from './town';
 import { Card } from './Card';
@@ -57,6 +62,9 @@ function usePage() {
   return { page, go };
 }
 
+/** Where the pet walks above the board, in percent. */
+const BAND = { left: 8, right: 92, top: 0, bottom: 0, reach: 30 };
+
 /** Draws the board again every minute, so a task turns late when its time has passed. */
 function useEveryMinute() {
   const [, tick] = useState(0);
@@ -72,6 +80,7 @@ export function Board({ user }: { user: User }) {
   useSync(user.id, board.changed);
   const levels = useLevels(score);
   const focus = useFocus(score, board);
+  const shop = useShop(score, board);
   const look = safeMode ? undefined : LEVELS.get(score.progress?.active ?? 1);
   const [sound, changeSound] = useState(soundIsOn);
   const { tasks, categories } = board;
@@ -83,6 +92,10 @@ export function Board({ user }: { user: User }) {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
   const [listsOpen, setListsOpen] = useState(false);
+  const [shelf, setShelf] = useState<Shelf | null>(null); // the shop is open
+  const [petOpen, setPetOpen] = useState(false);
+  const [monsterOpen, setMonsterOpen] = useState(false);
+  const [arrange, setArrange] = useState(false);
   const [dragging, setDragging] = useState<Task | null>(null);
   const before = useRef<Task[]>([]);
 
@@ -191,7 +204,7 @@ export function Board({ user }: { user: User }) {
     const [{ data: days }, { data: more }] = await Promise.all([
       supabase.from('days').select('day,goal,finished,result').order('day'), supabase.rpc('my_progress')]);
     const content = JSON.stringify({
-      app: 'Task Town', saved_at: new Date().toISOString(), categories, tasks, lists: board.lists, progress: score.progress, days, town: board.rewards, badges: more?.badges, focus: more?.focus,
+      app: 'Task Town', saved_at: new Date().toISOString(), categories, tasks, lists: board.lists, things: board.things, progress: score.progress, days, town: board.rewards, badges: more?.badges, focus: more?.focus,
     }, null, 2);
     const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
     const link = document.createElement('a');
@@ -212,7 +225,7 @@ export function Board({ user }: { user: User }) {
   }
 
   const view = score.progress && { tasks, categories, progress: score.progress };
-  const visit = (to: Page) => { if (to === 'town') setAdded(0); go(to); };
+  const visit = (to: Page) => { if (to === 'town') setAdded(0); setArrange(false); go(to); };
   const goToTown = () => visit('town');
   const timing = focus.running || focus.moment?.is === 'break';
 
@@ -227,6 +240,8 @@ export function Board({ user }: { user: User }) {
         <nav className="filters" aria-label="Today and categories">
           <TodayChip tasks={tasks} onOpen={() => setTodayOpen(true)} />
           <QuestChip quests={progress?.quests} onOpen={() => setQuestsOpen(true)} />
+          <MonsterChip monster={progress?.monster} onOpen={() => setMonsterOpen(true)} />
+          <CoinChip coins={progress?.coins} onOpen={() => setShelf('park')} />
           {categories.length > 0 && (
             <button className="chip" aria-pressed={!activeFilter} onClick={() => setFilter(null)}>All</button>
           )}
@@ -265,10 +280,12 @@ export function Board({ user }: { user: User }) {
       <LevelBanner data={levels} />
       {levels.opened !== null && <WelcomeDialog level={levels.opened} onClose={levels.closeOpened} />}
       <LevelLook />
-      {page === 'board' && <TownBand town={town} categories={categories} onOpen={setVisitId} newest={newest} onGo={visit} />}
+      {page === 'board' && <TownBand town={town} categories={categories} onOpen={setVisitId} newest={newest} onGo={visit}
+        pet={progress?.pet && <LivePet p={progress} pet={progress.pet} unit="%" size={92} area={BAND} />} onPet={progress?.pet === null ? () => setPetOpen(true) : undefined} />}
       {page === 'town' && progress && (
         <TownPage town={town} categories={categories} onOpen={setVisitId} progress={progress} onBack={() => go('board')}
-          filter={categories.find((c) => c.id === activeFilter)} onWeekStart={score.setWeekStart} />
+          filter={categories.find((c) => c.id === activeFilter)} onWeekStart={score.setWeekStart}
+          park={<Park p={progress} shop={shop} arrange={arrange} onArrange={setArrange} onShop={() => setShelf('park')} onPet={() => setPetOpen(true)} />} />
       )}
       {page === 'calendar' && progress && (
         <CalendarPage board={board} tasks={activeFilter ? tasks.filter((t) => t.category_id === activeFilter) : tasks} category={activeFilter} progress={progress} without={without}
@@ -305,6 +322,12 @@ export function Board({ user }: { user: User }) {
       )}
       {focus.open && <FocusDialog key={focus.moment?.is ?? 'running'} data={focus} tasks={tasks} onFinish={(task) => move(task, 'completed')} />}
       {questsOpen && progress && <QuestsDialog p={progress} onClose={() => setQuestsOpen(false)} onBadges={() => { setQuestsOpen(false); go('progress'); }} />}
+      {monsterOpen && progress?.monster && <MonsterDialog p={progress} monster={progress.monster} onClose={() => setMonsterOpen(false)} />}
+      {shelf && progress && (
+        <ShopDialog key={shelf} p={progress} shop={shop} shelf={shelf} onClose={() => setShelf(null)}
+          onPark={() => { setShelf(null); setAdded(0); setFilter(null); go('town'); setArrange(true); scrollTo(0, 0); }} onPet={() => { setShelf(null); setPetOpen(true); }} />
+      )}
+      {petOpen && progress && <PetDialog p={progress} shop={shop} onChoose={score.choosePet} onShop={() => { setPetOpen(false); setShelf('pet'); }} onClose={() => setPetOpen(false)} />}
       {todayOpen && !open && (
         <TodayDialog tasks={tasks} categories={categories} onOpen={setOpenId} onMove={move} onClose={() => setTodayOpen(false)} />
       )}

@@ -8,6 +8,7 @@ export function Dialog({ label, onClose, children, tone }: Props) {
   useEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0; // the first button can be at the end of a long window
   }, []);
   return (
     <dialog ref={ref} className={tone} aria-label={label} onCancel={(e) => { e.preventDefault(); onClose(); }}

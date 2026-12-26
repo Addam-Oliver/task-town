@@ -5,6 +5,8 @@ import { StrikeDialog } from './FairPlay';
 import { STRIKES } from './fair';
 import { findBadge } from './badges';
 import { questText } from './quests';
+import { monsterName, STAGES } from './goods';
+import { TRICKS } from './Pet';
 import { LevelsDialog, waitingText } from './LevelUp';
 import type { LevelsData } from './useLevels';
 import { goalReached, levelCost, MAX_FREEZES, news, plural, xpInLevel, type Party, type Progress } from './progress';
@@ -141,7 +143,7 @@ function LevelDialog({ p, data, levels, level }: { p: Progress; data: ProgressDa
           {data.party?.freezeAdded ? '+1 streak freeze. ' : `Your freezes are full (${MAX_FREEZES}). `}
           Your XP already counts toward level {level + 1}.
         </p>
-        <Extras party={data.party} />
+        <Extras p={p} party={data.party} />
         {data.party?.goal && <p>You reached today's goal too. Your streak is {plural(p.streak, 'day')}.</p>}
         <button className="primary" onClick={data.endParty}>Back to my tasks</button>
       </div>
@@ -149,10 +151,13 @@ function LevelDialog({ p, data, levels, level }: { p: Progress; data: ProgressDa
   );
 }
 
-/** What else you just earned: quests and badges. */
-function Extras({ party }: { party: Party | null }) {
+/** What else you just earned: quests, badges, the prize for the monster and a bigger pet. */
+function Extras({ p, party }: { p: Progress; party: Party | null }) {
+  const stage = party?.petStage !== undefined && STAGES[party.petStage];
   return (
     <>
+      {party?.monster && <><b className="main">You beat {monsterName(party.monster.kind)}!</b><span>A trophy and <b>{party.monster.coins} coins</b> for you</span></>}
+      {stage && p.pet && <span><b dir="auto">{p.pet.name}</b> grew and learned a new trick: <b>{TRICKS[stage.trick].toLowerCase()}</b></span>}
       {party?.quests?.map((q) => <span key={q.kind}>Quest done: {questText(q)}. <b>+{q.xp} XP</b></span>)}
       {party?.badges?.map((id) => <span key={id}>New badge: <b>{findBadge(id)?.name ?? id}</b></span>)}
     </>
@@ -162,7 +167,7 @@ function Extras({ party }: { party: Party | null }) {
 function PartyBanner({ p, party, onEnd }: { p: Progress; party: Party; onEnd: () => void }) {
   const banner = useRef<HTMLDivElement>(null);
   useEffect(() => banner.current?.showPopover?.(), []); // above open dialogs too
-  const lines = (party.quests?.length ?? 0) + (party.badges?.length ?? 0);
+  const lines = (party.quests?.length ?? 0) + (party.badges?.length ?? 0) + (party.monster ? 2 : 0) + (party.petStage ? 1 : 0);
   useEffect(() => {
     // Slightly later than the celebration of the task itself.
     const start = setTimeout(() => celebrateBig('goal'), 350);
@@ -172,7 +177,7 @@ function PartyBanner({ p, party, onEnd }: { p: Progress; party: Party; onEnd: ()
   return (
     <div ref={banner} popover="manual" className="goal-banner" role="status">
       {party.goal && <><b className="main">Today's goal reached!</b><span>{p.streak}-day streak</span></>}
-      <Extras party={party} />
+      <Extras p={p} party={party} />
     </div>
   );
 }

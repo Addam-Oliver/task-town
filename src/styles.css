@@ -261,7 +261,7 @@ dialog.sunny, dialog.lilac, dialog.sky { width: min(430px, calc(100% - 24px)); }
   .tabs [aria-current] { background: #e0d7ff; color: var(--ink); }
   .tabs svg { width: 22px; } .tabs b { position: absolute; top: 0; left: calc(50% + 10px); background: #35b36b; color: #06280f; border-radius: 99px; padding: 1px 7px; font-size: 13px; animation: pop .25s ease-out; }
 }
-@media (max-width: 520px) { .when { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); } .when .field:nth-child(3) { grid-column: 1 / -1; } .saved, .who { display: none; } header { gap: 6px 12px; padding: 10px 14px; } .quiet { padding: 5px 2px; font-size: 14px; } .chip { padding: 3px 11px; font-size: 14px; } .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -14px; padding-inline: 14px; } .filters > * { flex: none; } header h1 { font-size: 22px; } .top { gap: 10px; } .stats { gap: 6px; } .stat { padding: 5px 9px; border-radius: 12px; } .stat b { font-size: 16px; } .stat span { font-size: 12px; } .login { padding-bottom: 190px; } }
+@media (max-width: 520px) { .when { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); } .when .field:nth-child(3) { grid-column: 1 / -1; } .saved, .who { display: none; } header { gap: 6px 12px; padding: 10px 14px; } .quiet { padding: 5px 2px; font-size: 13.5px; } .chip { padding: 3px 11px; font-size: 14px; } .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -14px; padding-inline: 14px; } .filters > * { flex: none; } header h1 { font-size: 22px; } .top { gap: 10px; } .stats { gap: 6px; } .stat { padding: 5px 9px; border-radius: 12px; } .stat b { font-size: 16px; } .stat span { font-size: 12px; } .login { padding-bottom: 190px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* Fair play, and the head account's page */
@@ -404,4 +404,62 @@ dialog.sunny, dialog.lilac, dialog.sky { width: min(430px, calc(100% - 24px)); }
   .days.month { gap: 4px; } .days.month .day { min-height: 54px; align-items: center; padding: 3px 0; border-radius: 10px; } .days.month .day-chip, .days.month .rest { display: none; }
   .days.month .date { align-self: center; } .day .dots { display: flex; align-items: center; gap: 3px; height: 9px; font-size: 12px; line-height: 1; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: #8b7ca8; } .dots .done { opacity: .4; } .dots .again { opacity: .6; }
   .my-progress .days-part { padding: 14px 10px; }
+}
+
+/* Coins, the shop, the pet, the park and the monster */
+.coin { flex: none; display: inline-block; vertical-align: -3px; }
+.coin-chip { background: #fff0cc; padding-inline-start: 9px; } .coin-chip:hover { background: #ffe9a8; }
+.monster-chip { background: #e6dcff; padding: 0 12px 0 6px; min-height: 37px; } .monster-chip svg { margin-block: -2px; } .monster-chip .bar { width: 62px; height: 11px; background: #fff; } .monster-chip .bar i { width: auto; height: 100%; border-radius: 99px; background: #e8415c; }
+.monster-chip.beaten { background: #dcf7e4; font-weight: 800; }
+.monster { display: grid; justify-items: center; gap: 10px; text-align: center; } .monster h2 { font-size: 30px; } .monster .bar { width: 100%; height: 20px; background: #fff; } .monster .bar i { background: #e8415c; }
+.monster-prize { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 99px; padding: 6px 18px 6px 12px; }
+.trophies, .about-pet + section, .about-pet ~ section { display: grid; gap: 10px; } .trophies h3, .about-pet ~ section h3 { font: 700 20px/1.2 'Baloo 2', 'Segoe UI', sans-serif; }
+.trophies { background: #fff; border-radius: 16px; padding: 14px 16px; } .trophies h3 span { background: var(--lilac); border-radius: 99px; padding: 2px 10px; margin-inline-start: 8px; font-size: 15px; }
+.trophies ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; max-height: 240px; overflow-y: auto; } .trophies li { display: grid; justify-items: center; text-align: center; font-size: 14px; line-height: 1.25; } .trophies small { font-size: 13px; color: var(--soft); }
+.monster-picture, .pet-picture { display: block; overflow: visible; }
+
+.shop { display: grid; gap: 14px; } .shop-top { display: flex; align-items: center; justify-content: space-between; } .shop-top h2 { font-size: 28px; }
+.purse { display: flex; align-items: center; gap: 7px; background: #fff0cc; border-radius: 99px; padding: 5px 16px 5px 9px; } .purse b { font: 700 22px/1.2 'Baloo 2', 'Segoe UI', sans-serif; }
+.shop .switch button { flex: 1; }
+dialog:has(.shop) { width: min(760px, calc(100% - 24px)); }
+.goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 12px; }
+.goods li { display: grid; justify-items: center; align-content: end; gap: 4px; text-align: center; background: var(--lilac); border-radius: 18px; padding: 10px 8px 12px; }
+.goods .show { position: relative; display: grid; place-items: end center; height: 92px; width: 100%; margin-bottom: 4px; } .goods .show small { position: absolute; top: 0; inset-inline-start: 0; background: #dcf7e4; border-radius: 99px; padding: 1px 8px; font-size: 13px; }
+.goods .price { display: flex; align-items: center; gap: 5px; } .goods li > button, .missing { width: 100%; padding: 7px 4px; margin-top: 4px; font-size: 15px; } .missing { color: var(--soft); } .goods .secondary { background: #fff; }
+.goods .far svg:not(.coin) { opacity: .55; }
+.shop-end { position: sticky; bottom: 0; background: #fff; margin: 0 -24px -24px; padding: 12px 24px 18px; border-top: 2px solid var(--lilac); z-index: 1; } .shop-end > div { flex: 1; }
+
+.live-pet { position: absolute; width: max-content; transition-property: left, top; transition-timing-function: linear; }
+.live-pet > button { display: block; padding: 0; transform: translateX(-50%); -webkit-tap-highlight-color: transparent; } .live-pet > button:disabled { opacity: 1; }
+.park .live-pet > button { transform: translate(-50%, -100%); }
+.live-pet button > span, .live-pet .mirrored { display: block; transform-origin: 50% 80%; } .live-pet .mirrored { transform: scaleX(-1); }
+.live-pet.walking > button { animation: pet-stroll .5s ease-in-out infinite alternate; }
+.pet-bubble { position: absolute; z-index: 2; left: 0; translate: -50%; width: max-content; max-width: 230px; background: #fff; color: var(--ink); border-radius: 16px; padding: 7px 13px; font-size: 16px; line-height: 1.25; text-align: center; box-shadow: 0 3px 10px rgb(51 37 79 / .25); pointer-events: none; animation: pop .2s ease-out; }
+.town-band .live-pet { bottom: 0; } .town-band .middle { position: relative; align-self: stretch; pointer-events: none; z-index: 2; } .town-band .live-pet > button { pointer-events: auto; } .town-band .pet-bubble { bottom: 34px; left: 40px; translate: 0; font-size: 15px; } .town-band .east .pet-bubble { left: auto; right: calc(100% + 40px); }
+.trick-hop { animation: pet-hop .45s ease-out 3; } .trick-spin { animation: pet-spin 1s ease-in-out; } .trick-flip { animation: pet-flip .9s ease-in-out 2; } .trick-dance { animation: pet-dance .4s ease-in-out 5 alternate; } .trick-fly { animation: pet-fly 2.6s ease-in-out; }
+@keyframes pet-stroll { to { rotate: 3deg; translate: 0 -3px; } }
+@keyframes pet-hop { 40% { transform: translateY(-34px) scaleY(1.06); } 90% { transform: scaleY(.92); } }
+@keyframes pet-spin { to { transform: rotateY(720deg); } }
+@keyframes pet-flip { 50% { transform: translateY(-46px) rotate(180deg); } to { transform: rotate(360deg); } }
+@keyframes pet-dance { from { transform: translateX(-9px) rotate(-11deg); } to { transform: translateX(9px) rotate(11deg); } }
+@keyframes pet-fly { 25% { transform: translate(60px, -90px) rotate(14deg); } 50% { transform: translate(0, -130px); } 75% { transform: translate(-60px, -90px) rotate(-14deg); } }
+.about-pet { display: grid; justify-items: center; gap: 6px; text-align: center; } .about-pet .bar { width: 100%; background: #fff; } .about-pet h2 { font-size: 30px; }
+.tricks, .wardrobe { display: flex; flex-wrap: wrap; gap: 8px; } .tricks li { background: #fff; border-radius: 99px; padding: 3px 13px; opacity: .6; } .tricks .known { background: #ffe9a8; opacity: 1; }
+.wardrobe button { display: grid; justify-items: center; gap: 2px; background: #fff; border: 3px solid transparent; padding: 6px 10px; font-size: 14px; } .wardrobe [aria-pressed=true] { border-color: var(--accent); }
+.about-pet ~ section .link { justify-self: start; }
+.choose-pet { display: grid; gap: 14px; } .animals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .animals button { display: grid; justify-items: center; background: #fff; border: 3px solid transparent; padding: 4px 0 6px; font-size: 15px; min-width: 0; } .animals [aria-pressed=true] { border-color: var(--accent); }
+.animals svg { max-width: 100%; }
+
+.park-part { margin: 0; } .park-part h3 { align-items: center; } .park-part h3 .park-buttons { display: flex; align-items: center; gap: 4px; font-weight: 800; } .park-buttons .secondary, .park-buttons .primary { padding: 7px 14px; }
+.park { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; } .park-size { overflow: hidden; } .park-world { position: relative; transform-origin: 0 0; }
+.park-land { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.thing { position: absolute; padding: 0; border-radius: 8px; cursor: default; pointer-events: none; } .thing svg { display: block; overflow: visible; }
+.arranging .thing { cursor: grab; pointer-events: auto; touch-action: none; } .arranging .thing.open { pointer-events: none; } .arranging .thing.open svg * { pointer-events: visiblePainted; }
+.arranging .thing.chosen { outline: 4px dashed var(--accent); outline-offset: 4px; } .thing.moving { cursor: grabbing; filter: drop-shadow(0 10px 8px rgb(51 37 79 / .35)); }
+.arranging .live-pet { opacity: .55; pointer-events: none; }
+.park-tools { display: grid; justify-items: start; gap: 12px; padding: 14px 16px 16px; } .park-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .park-chosen b { margin-inline-end: 6px; font-size: 18px; } .park-chosen button { padding: 8px 14px; }
+.park-box { display: flex; gap: 10px; overflow-x: auto; max-width: 100%; padding-bottom: 4px; } .park-box button { flex: none; display: grid; justify-items: center; align-content: end; gap: 3px; background: var(--lilac); padding: 8px 12px; font-size: 14px; min-width: 92px; } .park-box button:hover { background: #e2d9f5; }
+@media (max-width: 520px) {
+  .monster-chip { min-height: 32px; } .monster-chip svg { width: 26px; height: 26px; } .goods { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .animals { gap: 6px; }
+  .park-part h3 { padding: 10px 14px 8px; } .park-chosen b { flex: 1 0 100%; } .park-chosen button { padding: 8px 11px; font-size: 15px; } .shop-end { flex-wrap: wrap; } .shop-end > div:not(:empty) { flex: 1 0 100%; } .shop-end .primary { flex: 1; }
 }

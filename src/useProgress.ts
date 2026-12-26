@@ -105,7 +105,14 @@ export function useProgress(userId: string) {
   const startFocus = useCallback(async (task: string, minutes: number) => (await ask('focus_start', { task, minutes })) !== null, [ask]);
   const stopFocus = useCallback(async () => (await ask('focus_stop', {})) !== null, [ask]);
 
+  // The shop and the pet (see supabase/migrations/0016_coins_pet_monster.sql).
+  const buy = useCallback(async (id: string, what: string) => (await ask('buy', { id, what })) !== null, [ask]);
+  const sell = useCallback(async (thing: string) => (await ask('sell', { thing })) !== null, [ask]);
+  const wear = useCallback(async (thing: string, on: boolean) => (await ask('wear', { thing, on })) !== null, [ask]);
+  const choosePet = useCallback(async (animal: string, called: string) => (await ask('choose_pet', { animal, called })) !== null, [ask]);
+
   return {
+    buy, sell, wear, choosePet,
     startFocus, stopFocus,
     progress, party, struck, noticed, greeting, refresh, refreshAfterMine, refreshQuietly, setGoal, setTimeZone, setWeekStart, useLevel,
     openGoal: useCallback(() => setGreeting(true), []), closeGreeting,
